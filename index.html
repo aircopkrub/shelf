@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!-- Everything is local: no request may leave this origin. This is what guarantees no ads / no tracking. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; font-src 'self' blob: data:; connect-src 'self' blob: data:; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="theme-color" content="#f7f4ee">
+<title>Shelf — local reader</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Shelf">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="format-detection" content="telephone=no">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body data-theme="light">
+
+<!-- ================= LIBRARY ================= -->
+<section id="library" class="view">
+  <header class="lib-head">
+    <h1>Shelf</h1>
+    <div class="lib-actions">
+      <button id="btn-add" class="btn primary" type="button">+ Add file</button>
+    </div>
+  </header>
+  <nav class="tabs" role="tablist">
+    <button class="tab active" data-tab="books" role="tab">Books</button>
+    <button class="tab" data-tab="pdf" role="tab">PDF</button>
+  </nav>
+  <div class="lib-tools">
+    <input id="search" type="search" placeholder="Search title / author" autocomplete="off">
+    <select id="sort" aria-label="Sort">
+      <option value="recent">Recently read</option>
+      <option value="added">Recently added</option>
+      <option value="title">Title</option>
+    </select>
+  </div>
+  <div id="grid" class="grid"></div>
+  <div id="empty" class="empty" hidden>
+    <p class="empty-title">Nothing here yet</p>
+    <p>Add <b>.epub</b>, <b>.docx</b>, <b>.txt</b> or <b>.pdf</b>. Files stay on this device — nothing is uploaded.</p>
+    <button class="btn primary" type="button" data-action="add">Add file</button>
+  </div>
+  <div id="ios-install" class="ios-install" hidden>
+    <b>Install on your iPhone</b>
+    <span>Tap <b>Share</b> <span class="share-ico">⬆︎</span> → <b>Add to Home Screen</b>, then open Shelf from the Home Screen.
+    Safari may delete files from websites you haven't visited in 7 days. Apps on your Home Screen keep them.</span>
+    <button class="icon-btn" data-action="dismiss-install" aria-label="Dismiss">✕</button>
+  </div>
+  <footer class="lib-foot">
+    <span id="storage-info"></span>
+  </footer>
+  <input id="file-input" type="file" multiple hidden
+         accept=".epub,.docx,.txt,.text,.md,.pdf,application/epub+zip,application/pdf,text/plain,application/vnd.openxmlformats-officedocument.wordprocessingml.document">
+  <div id="drop-hint" class="drop-hint" hidden>Drop files to add</div>
+</section>
+
+<!-- ================= TEXT READER (epub / docx / txt) ================= -->
+<section id="reader" class="view" hidden>
+  <div id="r-scroll" class="r-scroll" tabindex="0">
+    <article id="r-content" class="r-content"></article>
+  </div>
+  <div id="dim" class="dim"></div>
+
+  <header id="r-top" class="bar top">
+    <button class="icon-btn" data-action="close" aria-label="Back">‹</button>
+    <div class="bar-title" id="r-title"></div>
+    <button class="icon-btn" data-action="toc" aria-label="Contents">☰</button>
+    <button class="icon-btn" data-action="settings" aria-label="Display settings">Aa</button>
+  </header>
+
+  <footer id="r-bottom" class="bar bottom">
+    <div class="chapter-name" id="r-chapter"></div>
+    <div class="progress-row">
+      <input id="r-progress" type="range" min="0" max="1000" step="1" value="0" aria-label="Position">
+      <span id="r-percent">0%</span>
+    </div>
+  </footer>
+
+  <div id="r-mini" class="mini-progress"></div>
+
+  <aside id="toc-panel" class="panel side" hidden>
+    <div class="panel-head"><b>Contents</b><button class="icon-btn" data-action="toc" aria-label="Close">✕</button></div>
+    <ol id="toc-list" class="toc-list"></ol>
+  </aside>
+
+  <aside id="settings-panel" class="panel sheet" hidden>
+    <div class="set-row">
+      <span class="set-label">Size</span>
+      <button class="btn small" data-set="size" data-step="-1" aria-label="Smaller">A−</button>
+      <input id="s-size" type="range" min="12" max="40" step="1">
+      <button class="btn small" data-set="size" data-step="1" aria-label="Larger">A+</button>
+      <span id="s-size-val" class="set-val"></span>
+    </div>
+    <div class="set-row">
+      <span class="set-label">Spacing</span>
+      <input id="s-line" type="range" min="1.2" max="2.4" step="0.1">
+      <span id="s-line-val" class="set-val"></span>
+    </div>
+    <div class="set-row">
+      <span class="set-label">Margin</span>
+      <input id="s-margin" type="range" min="0" max="15" step="1">
+      <span id="s-margin-val" class="set-val"></span>
+    </div>
+    <div class="set-row">
+      <span class="set-label">Light</span>
+      <input id="s-dim" type="range" min="0" max="0.7" step="0.05" aria-label="Brightness (dims screen)">
+    </div>
+    <div class="set-row wrap">
+      <span class="set-label">Font</span>
+      <div class="chips" id="s-font">
+        <button class="chip" data-v="sans">Sans</button>
+        <button class="chip" data-v="serif">Serif</button>
+        <button class="chip" data-v="loop">Thai loop</button>
+        <button class="chip" data-v="mono">Mono</button>
+      </div>
+    </div>
+    <div class="set-row wrap">
+      <span class="set-label">Theme</span>
+      <div class="chips" id="s-theme">
+        <button class="chip sw sw-light" data-v="light">Light</button>
+        <button class="chip sw sw-sepia" data-v="sepia">Sepia</button>
+        <button class="chip sw sw-green" data-v="green">Green</button>
+        <button class="chip sw sw-dark" data-v="dark">Dark</button>
+        <button class="chip sw sw-black" data-v="black">Black</button>
+      </div>
+    </div>
+    <div class="set-row wrap">
+      <span class="set-label">Align</span>
+      <div class="chips" id="s-align">
+        <button class="chip" data-v="start">Left</button>
+        <button class="chip" data-v="justify">Justify</button>
+      </div>
+    </div>
+    <div class="set-row wrap">
+      <span class="set-label">Tap sides</span>
+      <div class="chips" id="s-tap">
+        <button class="chip" data-v="on">Scroll</button>
+        <button class="chip" data-v="off">Off</button>
+      </div>
+    </div>
+  </aside>
+</section>
+
+<!-- ================= PDF VIEWER ================= -->
+<section id="pdfview" class="view" hidden>
+  <div id="p-scroll" class="p-scroll" tabindex="0">
+    <div id="p-pages" class="p-pages"></div>
+  </div>
+  <header class="bar top always">
+    <button class="icon-btn" data-action="close" aria-label="Back">‹</button>
+    <div class="bar-title" id="p-title"></div>
+    <button class="icon-btn" data-action="zoom-out" aria-label="Zoom out">−</button>
+    <button class="btn small" data-action="zoom-fit" id="p-zoom">100%</button>
+    <button class="icon-btn" data-action="zoom-in" aria-label="Zoom in">+</button>
+    <button class="icon-btn" data-action="download" aria-label="Save copy">⤓</button>
+  </header>
+  <div class="p-pageno" id="p-pageno"></div>
+</section>
+
+<div id="toast" class="toast" hidden></div>
+<div id="busy" class="busy" hidden><div class="spinner"></div><span id="busy-text">Opening…</span></div>
+
+<script src="vendor/jszip.min.js"></script>
+<script type="module" src="app.js"></script>
+</body>
+</html>

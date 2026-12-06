@@ -1,0 +1,617 @@
+import { db } from './db.js';
+import { detectType, baseName, readMeta, loadBook } from './formats.js';
+import { PdfViewer, pdfThumbnail } from './pdfview.js';
+
+const $ = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
+
+/* ================= settings ================= */
+const DEFAULTS = { size: 19, line: 1.7, margin: 6, font: 'sans', theme: 'light', align: 'start', dim: 0, tap: 'on' };
+const settings = { ...DEFAULTS, ...JSON.parse(localStorage.getItem('reader-settings') || '{}') };
+const saveSettings = () => localStorage.setItem('reader-settings', JSON.stringify(settings));
+
+const THEME_COLORS = { light: '#ffffff', sepia: '#f4ecd8', green: '#dfeedd', dark: '#22252a', black: '#000000' };
+function applyTheme() {
+  document.body.dataset.theme = settings.theme;
+  document.querySelector('meta[name=theme-color]').content = THEME_COLORS[settings.theme];
+}
+applyTheme();
+
+/* ================= ui helpers ================= */
+let toastTimer;
+function toast(msg, ms = 2600) {
+  const t = $('#toast');
+  t.textContent = msg; t.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { t.hidden = true; }, ms);
+}
+function busy(on, text = 'Opening…') { $('#busy').hidden = !on; $('#busy-text').textContent = text; }
+const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2));
+const fmtSize = b => b > 1e9 ? (b / 1e9).toFixed(1) + ' GB' : b > 1e6 ? (b / 1e6).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1e3)) + ' KB';
+const IS_IOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const IS_STANDALONE = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const hue = s => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7);
+
+/* ================= library ================= */
+let tab = 'books';
+let items = [];
+const coverUrls = new Map();
+
+async function refreshLibrary() {
+  items = await db.allMeta();
+  renderGrid();
+  if (navigator.storage?.estimate) {
+    const { usage, quota } = await navigator.storage.estimate();
+    $('#storage-info').textContent = `${items.length} file${items.length === 1 ? '' : 's'} · ${fmtSize(usage || 0)} used of ${fmtSize(quota || 0)} available on this device · nothing leaves your device`;
+  }
+}
+
+function renderGrid() {
+  const q = $('#search').value.trim().toLowerCase();
+  const sort = $('#sort').value;
+  let list = items.filter(m => (tab === 'pdf') === (m.type === 'pdf'));
+  if (q) list = list.filter(m => (m.title + ' ' + (m.author || '')).toLowerCase().includes(q));
+  list.sort((a, b) => sort === 'title' ? a.title.localeCompare(b.title, 'th')
+    : sort === 'added' ? b.added - a.added
+    : (b.opened || b.added) - (a.opened || a.added));
+
+  const grid = $('#grid');
+  grid.textContent = '';
+  $('#empty').hidden = list.length > 0 || !!q;
+  for (const m of list) {
+    const card = document.createElement('div');
+    card.className = 'card';
+    card.dataset.id = m.id;
+    const cover = document.createElement('div');
+    cover.className = 'cover';
+    if (m.cover) {
+      if (!coverUrls.has(m.id)) coverUrls.set(m.id, URL.createObjectURL(m.cover));
+      const img = new Image();
+      img.src = coverUrls.get(m.id); img.alt = '';
+      cover.appendChild(img);
+    } else {
+      const g = document.createElement('div');
+      g.className = 'gen';
+      const h = hue(m.title);
+      g.style.background = `linear-gradient(160deg, hsl(${h} 45% 42%), hsl(${(h + 40) % 360} 50% 28%))`;
+      g.innerHTML = '<span></span><small></small>';
+      g.firstChild.textContent = m.title;
+      g.lastChild.textContent = m.author || '';
+      cover.appendChild(g);
+    }
+    const badge = document.createElement('span');
+    badge.className = 'badge'; badge.textContent = m.type;
+    cover.appendChild(badge);
+    const more = document.createElement('button');
+    more.className = 'more'; more.type = 'button'; more.textContent = '⋯'; more.setAttribute('aria-label', 'More');
+    cover.appendChild(more);
+    card.appendChild(cover);
+    const prog = document.createElement('div');
+    prog.className = 'bar-prog';
+    prog.innerHTML = `<i style="width:${Math.round((m.progress || 0) * 100)}%"></i>`;
+    card.appendChild(prog);
+    const t = document.createElement('div'); t.className = 't'; t.textContent = m.title; card.appendChild(t);
+    const a = document.createElement('div'); a.className = 'a';
+    a.textContent = m.type === 'pdf' && m.pages ? `${m.pages} pages · ${fmtSize(m.size)}` : (m.author || fmtSize(m.size));
+    card.appendChild(a);
+    grid.appendChild(card);
+  }
+}
+
+$('#grid').addEventListener('click', e => {
+  const card = e.target.closest('.card');
+  if (!card) return;
+  if (e.target.closest('.more')) { showMenu(card.dataset.id, e.target.closest('.more')); return; }
+  openItem(card.dataset.id);
+});
+$('#grid').addEventListener('contextmenu', e => {
+  const card = e.target.closest('.card');
+  if (card) { e.preventDefault(); showMenu(card.dataset.id, card); }
+});
+
+function closeMenu() { $$('.menu').forEach(m => m.remove()); }
+function showMenu(id, anchor) {
+  closeMenu();
+  const m = items.find(x => x.id === id);
+  const menu = document.createElement('div');
+  menu.className = 'menu';
+  menu.innerHTML = `<button data-a="open">Open</button><button data-a="rename">Rename</button>
+    <button data-a="reset">Mark as unread</button><button data-a="save">Save a copy to device</button>
+    <button data-a="delete" class="danger">Delete</button>`;
+  document.body.appendChild(menu);
+  const r = anchor.getBoundingClientRect();
+  const left = Math.min(r.left, innerWidth - menu.offsetWidth - 8);
+  const top = r.bottom + menu.offsetHeight + 8 > innerHeight ? r.top - menu.offsetHeight - 4 : r.bottom + 4;
+  menu.style.left = Math.max(8, left) + 'px';
+  menu.style.top = Math.max(8, top) + 'px';
+  menu.addEventListener('click', async e => {
+    const a = e.target.dataset.a;
+    if (!a) return;
+    closeMenu();
+    if (a === 'open') openItem(id);
+    if (a === 'rename') {
+      const t = prompt('Title', m.title);
+      if (t && t.trim()) { m.title = t.trim(); await db.putMeta(m); renderGrid(); }
+    }
+    if (a === 'reset') { m.progress = 0; m.pos = null; m.page = 1; await db.putMeta(m); renderGrid(); }
+    if (a === 'save') saveCopy(m);
+    if (a === 'delete' && confirm(`Delete "${m.title}" from this device?`)) {
+      await db.remove(id);
+      URL.revokeObjectURL(coverUrls.get(id)); coverUrls.delete(id);
+      refreshLibrary();
+    }
+  });
+  setTimeout(() => document.addEventListener('click', closeMenu, { once: true }), 0);
+}
+
+async function saveCopy(m) {
+  const blob = await db.getFile(m.id);
+  const name = m.fileName || `${m.title}.${m.type}`;
+  // iPhone: the share sheet offers "Save to Files", Books, AirDrop…
+  if (navigator.canShare) {
+    const file = new File([blob], name, { type: blob.type || 'application/octet-stream' });
+    if (navigator.canShare({ files: [file] })) {
+      try { await navigator.share({ files: [file], title: m.title }); return; }
+      catch (err) { if (err.name === 'AbortError') return; }
+    }
+  }
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+}
+
+$$('.tab').forEach(b => b.addEventListener('click', () => {
+  tab = b.dataset.tab;
+  $$('.tab').forEach(x => x.classList.toggle('active', x === b));
+  renderGrid();
+}));
+$('#search').addEventListener('input', renderGrid);
+$('#sort').addEventListener('change', () => { localStorage.setItem('reader-sort', $('#sort').value); renderGrid(); });
+$('#sort').value = localStorage.getItem('reader-sort') || 'recent';
+
+/* ---------- adding files ---------- */
+// iOS Files greys out .epub/.docx for some type filters, so let every file be picked there and validate after.
+if (IS_IOS) $('#file-input').removeAttribute('accept');
+const pick = () => $('#file-input').click();
+$('#btn-add').addEventListener('click', pick);
+document.querySelector('[data-action=add]').addEventListener('click', pick);
+$('#file-input').addEventListener('change', e => { addFiles([...e.target.files]); e.target.value = ''; });
+
+let dragDepth = 0;
+window.addEventListener('dragenter', e => { if (e.dataTransfer?.types.includes('Files') && !$('#library').hidden) { dragDepth++; $('#drop-hint').hidden = false; } });
+window.addEventListener('dragleave', () => { if (--dragDepth <= 0) { dragDepth = 0; $('#drop-hint').hidden = true; } });
+window.addEventListener('dragover', e => e.preventDefault());
+window.addEventListener('drop', e => {
+  e.preventDefault(); dragDepth = 0; $('#drop-hint').hidden = true;
+  if (e.dataTransfer?.files.length) addFiles([...e.dataTransfer.files]);
+});
+
+async function addFiles(files) {
+  let added = 0, lastType = null;
+  const errors = [];
+  for (const file of files) {
+    busy(true, `Adding ${file.name}…`);
+    try {
+      const type = detectType(file);
+      const dup = items.find(m => m.fileName === file.name && m.size === file.size);
+      if (dup) { errors.push(`${file.name}: already on shelf`); continue; }
+      const meta = { id: uid(), type, fileName: file.name, size: file.size, added: Date.now(), opened: 0, progress: 0, title: baseName(file.name), author: '' };
+      if (type === 'pdf') {
+        try {
+          const t = await pdfThumbnail(file);
+          meta.cover = t.cover; meta.pages = t.pages;
+          if (t.title && t.title.length > 2 && !/^untitled|^microsoft word/i.test(t.title)) meta.title = t.title;
+        } catch (err) { throw new Error(`${file.name}: not a readable PDF`); }
+      } else {
+        Object.assign(meta, await readMeta(file, type, file.name));
+      }
+      if (!meta.cover) delete meta.cover;
+      // Store a plain Blob copy (File objects from some pickers can't be re-read later)
+      await db.add(meta, new Blob([await file.arrayBuffer()], { type: file.type || '' }));
+      added++; lastType = type;
+    } catch (err) {
+      console.error(err);
+      errors.push(err.message || String(err));
+    }
+  }
+  busy(false);
+  if (added) {
+    navigator.storage?.persist?.(); // ask the browser not to evict the library
+    if (lastType) {
+      tab = lastType === 'pdf' ? 'pdf' : 'books';
+      $$('.tab').forEach(x => x.classList.toggle('active', x.dataset.tab === tab));
+    }
+    await refreshLibrary();
+  }
+  if (errors.length) toast(errors.join('\n'), 5000);
+  else if (added) toast(`Added ${added} file${added > 1 ? 's' : ''}`);
+}
+
+/* ================= open / close ================= */
+let current = null; // { meta, kind: 'text'|'pdf', ... }
+
+async function openItem(id) {
+  const meta = await db.getMeta(id);
+  if (!meta) return;
+  busy(true);
+  try {
+    const blob = await db.getFile(id);
+    if (!blob) throw new Error('File data missing — delete and re-add it.');
+    meta.opened = Date.now();
+    db.putMeta(meta);
+    if (meta.type === 'pdf') await openPdf(meta, blob);
+    else await openText(meta, blob);
+    history.pushState({ reading: id }, '');
+  } catch (err) {
+    console.error(err);
+    toast(`Couldn't open: ${err.message || err}`, 5000);
+    showView('library');
+  } finally {
+    busy(false);
+  }
+}
+
+function showView(name) {
+  for (const v of ['library', 'reader', 'pdfview']) $('#' + v).hidden = v !== name;
+}
+
+async function closeItem(fromPop = false) {
+  if (!current) return;
+  const c = current;
+  if (c.kind === 'text') { savePosition(true); c.book.dispose(); $('#r-content').textContent = ''; closePanels(); }
+  if (c.kind === 'pdf') { savePdf(true); c.viewer.close(); }
+  current = null;
+  showView('library');
+  if (!fromPop && history.state?.reading) history.back();
+  refreshLibrary();
+}
+
+window.addEventListener('popstate', () => {
+  if (!$('#toc-panel').hidden || !$('#settings-panel').hidden) { closePanels(); history.pushState({ reading: current?.meta.id }, ''); return; }
+  if (current) closeItem(true);
+});
+
+/* ================= text reader ================= */
+const scroller = $('#r-scroll');
+const content = $('#r-content');
+const BLOCK_SEL = 'p,h1,h2,h3,h4,h5,h6,li,pre,blockquote,img,svg,tr,dt,dd,figcaption,hr';
+
+function applyReaderSettings() {
+  content.style.setProperty('--fs', settings.size + 'px');
+  content.style.setProperty('--lh', settings.line);
+  content.style.setProperty('--mx', settings.margin + 'vw');
+  content.dataset.font = settings.font;
+  content.dataset.align = settings.align;
+  $('#dim').style.opacity = settings.dim;
+  applyTheme();
+  // reflect in controls
+  $('#s-size').value = settings.size; $('#s-size-val').textContent = settings.size;
+  $('#s-line').value = settings.line; $('#s-line-val').textContent = Number(settings.line).toFixed(1);
+  $('#s-margin').value = settings.margin; $('#s-margin-val').textContent = settings.margin;
+  $('#s-dim').value = settings.dim;
+  for (const [grp, key] of [['#s-font', 'font'], ['#s-theme', 'theme'], ['#s-align', 'align'], ['#s-tap', 'tap']]) {
+    $(grp).querySelectorAll('.chip').forEach(c => c.classList.toggle('active', c.dataset.v === settings[key]));
+  }
+}
+
+async function openText(meta, blob) {
+  const book = await loadBook(blob, meta.type);
+  content.textContent = '';
+  content.appendChild(book.root);
+  const end = document.createElement('p');
+  end.className = 'end-mark'; end.textContent = '— end —';
+  content.appendChild(end);
+
+  // blocks = ordered list of leaf-ish block elements, used to remember position independent of font size
+  const blocks = [...content.querySelectorAll(BLOCK_SEL)].filter(el => !el.parentElement.closest('svg,li,blockquote,pre,tr'));
+  if (!blocks.length) blocks.push(content);
+  const tocTargets = book.toc.map(t => ({ ...t, el: document.getElementById(t.id) })).filter(t => t.el);
+
+  current = { kind: 'text', meta, book, blocks, toc: tocTargets };
+  $('#r-title').textContent = meta.title;
+  buildToc();
+  applyReaderSettings();
+  showView('reader');
+  $('#reader').classList.add('immersive');
+
+  // wait for images so offsets are final, then jump to last position
+  const imgs = [...content.querySelectorAll('img')];
+  await Promise.race([Promise.all(imgs.map(i => i.decode ? i.decode().catch(() => {}) : null)), new Promise(r => setTimeout(r, 2500))]);
+  if (meta.pos) restoreAnchor(meta.pos); else scroller.scrollTop = 0;
+  updateProgressUI();
+  scroller.focus({ preventScroll: true });
+}
+
+function blockTop(el) {
+  return el.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop;
+}
+
+function getAnchor() {
+  const { blocks } = current;
+  const y = scroller.scrollTop + 4;
+  let lo = 0, hi = blocks.length - 1;
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1;
+    if (blockTop(blocks[mid]) <= y) lo = mid; else hi = mid - 1;
+  }
+  const el = blocks[lo];
+  const h = el.getBoundingClientRect().height || 1;
+  return { b: lo, f: Math.min(4, Math.max(0, (y - blockTop(el)) / h)) }; // >1 = in the gap below the block
+}
+
+function restoreAnchor(a) {
+  const el = current.blocks[Math.min(a.b, current.blocks.length - 1)];
+  if (!el) return;
+  scroller.scrollTop = blockTop(el) + (a.f || 0) * el.getBoundingClientRect().height - 4;
+}
+
+function progress() {
+  const max = scroller.scrollHeight - scroller.clientHeight - window.innerHeight * 0.45 + 40;
+  return max > 0 ? Math.min(1, Math.max(0, scroller.scrollTop / max)) : 1;
+}
+
+let saveTimer;
+function savePosition(now = false) {
+  if (!current || current.kind !== 'text') return;
+  clearTimeout(saveTimer);
+  const doSave = () => {
+    if (!current || current.kind !== 'text') return;
+    current.meta.pos = getAnchor();
+    current.meta.progress = progress();
+    db.putMeta(current.meta);
+  };
+  if (now) doSave(); else saveTimer = setTimeout(doSave, 500);
+}
+
+function currentChapter() {
+  const t = current.toc;
+  if (!t.length) return -1;
+  const y = scroller.scrollTop + scroller.clientHeight * 0.25;
+  let idx = -1;
+  for (let i = 0; i < t.length; i++) { if (blockTop(t[i].el) <= y) idx = i; else break; }
+  return idx;
+}
+
+let uiRaf = 0;
+function updateProgressUI() {
+  if (!current || current.kind !== 'text') return;
+  const p = progress();
+  const pct = (p * 100).toFixed(p < 0.1 ? 1 : 0) + '%';
+  $('#r-percent').textContent = pct;
+  $('#r-mini').textContent = pct;
+  if (!sliding) $('#r-progress').value = Math.round(p * 1000);
+  const ci = currentChapter();
+  $('#r-chapter').textContent = ci >= 0 ? current.toc[ci].label : '';
+}
+
+let lastScrollTop = 0;
+scroller.addEventListener('scroll', () => {
+  if (!current) return;
+  if (!uiRaf) uiRaf = requestAnimationFrame(() => { uiRaf = 0; updateProgressUI(); });
+  if (Math.abs(scroller.scrollTop - lastScrollTop) > 30 && !sliding) {
+    if (!$('#reader').classList.contains('immersive') && $('#settings-panel').hidden && $('#toc-panel').hidden) $('#reader').classList.add('immersive');
+    lastScrollTop = scroller.scrollTop;
+  }
+  savePosition();
+}, { passive: true });
+
+let sliding = false;
+$('#r-progress').addEventListener('input', e => {
+  sliding = true;
+  const max = scroller.scrollHeight - scroller.clientHeight - window.innerHeight * 0.45 + 40;
+  scroller.scrollTop = (e.target.value / 1000) * max;
+});
+$('#r-progress').addEventListener('change', () => { sliding = false; lastScrollTop = scroller.scrollTop; savePosition(); });
+
+function pageScroll(dir) {
+  const lh = settings.size * settings.line;
+  scroller.scrollBy({ top: dir * (scroller.clientHeight - lh * 2), behavior: 'smooth' });
+}
+
+// tap zones: left / right edge = scroll a screen, middle = show/hide controls
+scroller.addEventListener('click', e => {
+  if (!current) return;
+  const link = e.target.closest('a');
+  if (link) {
+    if (link.dataset.goto) {
+      e.preventDefault();
+      const el = document.getElementById(link.dataset.goto);
+      if (el) { scroller.scrollTop = blockTop(el) - 8; savePosition(); }
+    }
+    return; // external links behave normally (open new tab)
+  }
+  if (!window.getSelection().isCollapsed) return;
+  const x = e.clientX / window.innerWidth;
+  const r = $('#reader');
+  if (settings.tap === 'on' && r.classList.contains('immersive') && (x < 0.25 || x > 0.75)) {
+    pageScroll(x < 0.25 ? -1 : 1);
+    return;
+  }
+  r.classList.toggle('immersive');
+  lastScrollTop = scroller.scrollTop;
+});
+
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') {
+    if (!$('#toc-panel').hidden || !$('#settings-panel').hidden) closePanels();
+    else if (current) closeItem();
+    return;
+  }
+  if (!current || current.kind !== 'text' || e.target.matches('input, select, textarea')) return;
+  if (e.key === 'ArrowRight' || e.key === 'PageDown' || (e.key === ' ' && !e.shiftKey)) { e.preventDefault(); pageScroll(1); }
+  if (e.key === 'ArrowLeft' || e.key === 'PageUp' || (e.key === ' ' && e.shiftKey)) { e.preventDefault(); pageScroll(-1); }
+  if ((e.key === '+' || e.key === '=') && !e.ctrlKey) changeSetting('size', settings.size + 1);
+  if (e.key === '-' && !e.ctrlKey) changeSetting('size', settings.size - 1);
+});
+
+/* ---------- panels ---------- */
+function closePanels() {
+  $('#toc-panel').hidden = true;
+  $('#settings-panel').hidden = true;
+  $$('.scrim').forEach(s => s.remove());
+}
+function openPanel(sel) {
+  const wasOpen = !$(sel).hidden;
+  closePanels();
+  if (wasOpen) return;
+  const scrim = document.createElement('div');
+  scrim.className = 'scrim';
+  scrim.addEventListener('click', closePanels);
+  $('#reader').appendChild(scrim);
+  $(sel).hidden = false;
+}
+
+function buildToc() {
+  const ol = $('#toc-list');
+  ol.textContent = '';
+  if (!current.toc.length) {
+    ol.innerHTML = '<li><button disabled>No table of contents</button></li>';
+    return;
+  }
+  current.toc.forEach((t, i) => {
+    const li = document.createElement('li');
+    li.className = 'l' + Math.min(2, t.level);
+    const b = document.createElement('button');
+    b.textContent = t.label; b.dataset.i = i;
+    li.appendChild(b); ol.appendChild(li);
+  });
+}
+$('#toc-list').addEventListener('click', e => {
+  const b = e.target.closest('button[data-i]');
+  if (!b) return;
+  const t = current.toc[+b.dataset.i];
+  scroller.scrollTop = blockTop(t.el) - 8;
+  closePanels();
+  $('#reader').classList.add('immersive');
+  savePosition();
+});
+
+$('#reader').addEventListener('click', e => {
+  const a = e.target.closest('[data-action]');
+  if (!a) return;
+  const act = a.dataset.action;
+  if (act === 'close') closeItem();
+  if (act === 'toc') {
+    openPanel('#toc-panel');
+    const ci = currentChapter();
+    $$('#toc-list button').forEach((b, i) => b.classList.toggle('current', i === ci));
+    $('#toc-list button.current')?.scrollIntoView({ block: 'center' });
+  }
+  if (act === 'settings') openPanel('#settings-panel');
+});
+
+/* ---------- display settings ---------- */
+function changeSetting(key, value) {
+  const layoutChanging = ['size', 'line', 'margin', 'font'].includes(key);
+  const anchor = current?.kind === 'text' && layoutChanging ? getAnchor() : null;
+  if (key === 'size') value = Math.min(40, Math.max(12, value));
+  settings[key] = value;
+  saveSettings();
+  applyReaderSettings();
+  if (anchor) { restoreAnchor(anchor); updateProgressUI(); }
+}
+$('#s-size').addEventListener('input', e => changeSetting('size', +e.target.value));
+$('#s-line').addEventListener('input', e => changeSetting('line', +e.target.value));
+$('#s-margin').addEventListener('input', e => changeSetting('margin', +e.target.value));
+$('#s-dim').addEventListener('input', e => changeSetting('dim', +e.target.value));
+$$('[data-set=size]').forEach(b => b.addEventListener('click', () => changeSetting('size', settings.size + +b.dataset.step)));
+for (const [grp, key] of [['#s-font', 'font'], ['#s-theme', 'theme'], ['#s-align', 'align'], ['#s-tap', 'tap']]) {
+  $(grp).addEventListener('click', e => { const c = e.target.closest('.chip'); if (c) changeSetting(key, c.dataset.v); });
+}
+
+// pinch on the text = font size (like MEB)
+for (const ev of ['gesturestart', 'gesturechange']) document.addEventListener(ev, e => { if (current) e.preventDefault(); }, { passive: false });
+{
+  let d0 = 0, s0 = 0;
+  const dist = t => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+  scroller.addEventListener('touchstart', e => { if (e.touches.length === 2) { d0 = dist(e.touches); s0 = settings.size; } }, { passive: true });
+  scroller.addEventListener('touchmove', e => {
+    if (e.touches.length !== 2 || !d0) return;
+    e.preventDefault();
+    const next = Math.round(s0 * dist(e.touches) / d0);
+    if (next !== settings.size) changeSetting('size', next);
+  }, { passive: false });
+  scroller.addEventListener('touchend', e => { if (e.touches.length < 2) d0 = 0; });
+}
+
+/* ================= pdf ================= */
+const pdfViewer = new PdfViewer({
+  scroller: $('#p-scroll'),
+  container: $('#p-pages'),
+  onPage: (n, total) => {
+    $('#p-pageno').textContent = `${n} / ${total}`;
+    if (current?.kind === 'pdf') { current.meta.page = n; current.meta.progress = total > 1 ? (n - 1) / (total - 1) : 1; savePdf(); }
+  },
+});
+pdfViewer.onZoom = z => { $('#p-zoom').textContent = Math.round(z * 100) + '%'; if (current) { current.meta.zoom = z; savePdf(); } };
+
+async function openPdf(meta, blob) {
+  showView('pdfview');
+  $('#p-title').textContent = meta.title;
+  current = { kind: 'pdf', meta, viewer: pdfViewer };
+  const pages = await pdfViewer.open(blob, { page: meta.page || 1, zoom: meta.zoom || 1 });
+  $('#p-zoom').textContent = Math.round(pdfViewer.zoom * 100) + '%';
+  if (meta.pages !== pages) { meta.pages = pages; db.putMeta(meta); }
+  $('#p-scroll').focus({ preventScroll: true });
+}
+
+let pdfSaveTimer;
+function savePdf(now = false) {
+  clearTimeout(pdfSaveTimer);
+  const go = () => { if (current?.kind === 'pdf') db.putMeta(current.meta); };
+  if (now) go(); else pdfSaveTimer = setTimeout(go, 600);
+}
+
+$('#pdfview').addEventListener('click', e => {
+  const a = e.target.closest('[data-action]');
+  if (!a || !current) return;
+  const act = a.dataset.action;
+  if (act === 'close') closeItem();
+  if (act === 'zoom-in') pdfViewer.onZoom(pdfViewer.setZoom(pdfViewer.zoom * 1.2));
+  if (act === 'zoom-out') pdfViewer.onZoom(pdfViewer.setZoom(pdfViewer.zoom / 1.2));
+  if (act === 'zoom-fit') pdfViewer.onZoom(pdfViewer.setZoom(1));
+  if (act === 'download') saveCopy(current.meta);
+});
+document.addEventListener('keydown', e => {
+  if (current?.kind !== 'pdf' || e.target.matches('input')) return;
+  const s = $('#p-scroll');
+  if (e.key === 'ArrowRight' || e.key === 'PageDown') { e.preventDefault(); pdfViewer.goTo(pdfViewer.current() + 1); }
+  if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); pdfViewer.goTo(pdfViewer.current() - 1); }
+  if (e.key === ' ') { e.preventDefault(); s.scrollBy({ top: (e.shiftKey ? -1 : 1) * s.clientHeight * 0.9, behavior: 'smooth' }); }
+});
+
+/* ================= lifecycle ================= */
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') { savePosition(true); if (current?.kind === 'pdf') savePdf(true); }
+});
+window.addEventListener('pagehide', () => { savePosition(true); if (current?.kind === 'pdf') savePdf(true); });
+window.addEventListener('resize', () => {
+  // layout already changed by the time we hear about it: go back to the last saved anchor
+  if (current?.kind !== 'text' || !current.meta.pos) return;
+  const a = current.meta.pos;
+  requestAnimationFrame(() => restoreAnchor(a));
+});
+
+if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+  navigator.serviceWorker.register('sw.js').catch(err => console.warn('SW', err));
+}
+
+// Files opened via "Open with…" on installed PWA (desktop Chrome/Edge)
+if ('launchQueue' in window) {
+  window.launchQueue.setConsumer(async params => {
+    if (!params.files?.length) return;
+    const files = await Promise.all(params.files.map(h => h.getFile()));
+    await addFiles(files);
+  });
+}
+
+if (IS_IOS && !IS_STANDALONE && !localStorage.getItem('reader-install-dismissed')) $('#ios-install').hidden = false;
+$('[data-action=dismiss-install]').addEventListener('click', () => {
+  $('#ios-install').hidden = true;
+  localStorage.setItem('reader-install-dismissed', '1');
+});
+
+applyReaderSettings();
+refreshLibrary();
