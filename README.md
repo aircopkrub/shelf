@@ -4,6 +4,10 @@ Static PWA (HTML + JS, no build step, no server code). Reads **EPUB**, **Word .d
 Files are kept in the browser's IndexedDB on the device. Nothing is uploaded: the page's Content-Security-Policy
 blocks every network request outside its own origin, so no ads, analytics or trackers can load even by accident.
 
+**Live:** https://aircopkrub.github.io/shelf/ — served by GitHub Pages from the `gh-pages` branch of the public
+`aircopkrub/shelf` repo (formerly `twittertest`; its old files remain on `master`). To update: copy this folder onto
+that branch, bump `VERSION` in `sw.js`, push.
+
 ## Features
 - **EPUB / DOCX / TXT → one continuous scroll** (MEB-style), whole book in one flow, no page breaks
 - Font size (A−/A+, slider, or pinch on the text), line spacing, margins, font (Sans / Serif / Thai looped / Mono)
