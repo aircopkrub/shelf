@@ -236,6 +236,7 @@ async function openItem(id) {
   const meta = await db.getMeta(id);
   if (!meta) return;
   busy(true);
+  $('#toast').hidden = true;
   try {
     const blob = await db.getFile(id);
     if (!blob) throw new Error('File data missing — delete and re-add it.');
@@ -260,7 +261,7 @@ function showView(name) {
 async function closeItem(fromPop = false) {
   if (!current) return;
   const c = current;
-  if (c.kind === 'text') { savePosition(true); c.book.dispose(); $('#r-content').textContent = ''; closePanels(); }
+  if (c.kind === 'text') { $('#jump-back').hidden = true; $('#note-pop').hidden = true; backAnchor = null; savePosition(true); c.book.dispose(); $('#r-content').textContent = ''; closePanels(); }
   if (c.kind === 'pdf') { savePdf(true); c.viewer.close(); }
   current = null;
   showView('library');
@@ -338,7 +339,7 @@ function getAnchor() {
   }
   const el = blocks[lo];
   const h = el.getBoundingClientRect().height || 1;
-  return { b: lo, f: Math.min(4, Math.max(0, (y - blockTop(el)) / h)) }; // >1 = in the gap below the block
+  return { b: lo, f: Math.min(4, Math.max(-4, (y - blockTop(el)) / h)) }; // >1 = gap below the block, <0 = above the first block
 }
 
 function restoreAnchor(a) {
@@ -418,7 +419,10 @@ scroller.addEventListener('click', e => {
     if (link.dataset.goto) {
       e.preventDefault();
       const el = document.getElementById(link.dataset.goto);
-      if (el) { scroller.scrollTop = blockTop(el) - 8; savePosition(); }
+      if (!el) return;
+      const note = noteContent(link, el);
+      if (note) showNote(note, el);
+      else jumpTo(el);
     }
     return; // external links behave normally (open new tab)
   }
@@ -432,6 +436,59 @@ scroller.addEventListener('click', e => {
   r.classList.toggle('immersive');
   lastScrollTop = scroller.scrollTop;
 });
+
+/* ---------- footnotes + jump back ---------- */
+let backAnchor = null;
+function jumpTo(el) {
+  backAnchor = getAnchor();
+  scroller.scrollTop = blockTop(el) - 8;
+  $('#jump-back').hidden = false;
+  savePosition();
+}
+$('#jump-back').addEventListener('click', e => {
+  e.stopPropagation();
+  if (backAnchor) restoreAnchor(backAnchor);
+  backAnchor = null;
+  $('#jump-back').hidden = true;
+  savePosition();
+});
+
+// A link is a footnote if the book says so (epub:type="noteref") or it looks like one: [2], 3, *, ¹ — often in <sup>.
+function noteContent(link, target) {
+  const type = link.getAttribute('epub:type') || link.getAttributeNS('http://www.idpf.org/2007/ops', 'type') || '';
+  const label = link.textContent.trim();
+  const looksLikeRef = /^[\[(]?(\d{1,4}|[*†‡]+|[¹²³⁴⁵⁶⁷⁸⁹⁰]+|[a-z])[\])]?$/i.test(label) || !!link.closest('sup');
+  if (!type.includes('noteref') && !looksLikeRef) return null;
+  if (target.matches('section.chap')) return null;
+  const block = target.closest('aside, li, dd, p, div') || target;
+  if (block.matches('section.chap') || block.textContent.length > 2000) return null;
+  const clone = block.cloneNode(true);
+  clone.querySelectorAll('[id]').forEach(n => n.removeAttribute('id'));
+  clone.removeAttribute('id');
+  // drop the back-link like "[2]" at the start of the note
+  clone.querySelectorAll('a[data-goto]').forEach(a => { if (/^[\[(]?\w{1,4}[\])]?$/.test(a.textContent.trim())) a.remove(); });
+  return clone;
+}
+function showNote(clone, target) {
+  const body = $('#note-body');
+  body.textContent = '';
+  body.appendChild(clone.matches('li, dd') ? wrapChildren(clone) : clone); // a bare <li> would render with a bullet
+  body.dataset.font = settings.font;
+  body.style.setProperty('--fs', settings.size + 'px');
+  $('#note-pop').hidden = false;
+  $('#note-pop').onclick = e => {
+    const a = e.target.dataset.note;
+    if (!a) return;
+    $('#note-pop').hidden = true;
+    if (a === 'goto') jumpTo(target);
+  };
+}
+function wrapChildren(el) {
+  const d = document.createElement('div');
+  while (el.firstChild) d.appendChild(el.firstChild);
+  return d;
+}
+scroller.addEventListener('scroll', () => { if (!$('#note-pop').hidden) $('#note-pop').hidden = true; }, { passive: true });
 
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape') {

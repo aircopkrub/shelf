@@ -139,6 +139,23 @@ input, select { font: inherit; color: inherit; }
 .r-content .txt p { text-indent: 0; }
 .r-content .end-mark { text-align: center; color: var(--muted) !important; margin-top: 3em; font-size: .85em; }
 
+.safe-strip { position: fixed; left: 0; right: 0; z-index: 19; pointer-events: none; background: var(--bg); }
+.safe-strip.top { top: 0; height: var(--safe-top); }
+.safe-strip.bottom { bottom: 0; height: calc(var(--safe-bottom) + 4px); background: linear-gradient(to top, var(--bg) 70%, transparent); }
+.jump-back {
+  position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(var(--safe-bottom) + 18px); z-index: 28;
+  border: 0; border-radius: 999px; padding: 10px 18px; font-weight: 700; font-size: 15px;
+  background: var(--fg); color: var(--bg); box-shadow: 0 6px 18px rgba(0,0,0,.25);
+}
+#reader:not(.immersive) .jump-back { bottom: calc(var(--safe-bottom) + 92px); }
+.note-pop {
+  position: fixed; left: 12px; right: 12px; bottom: calc(var(--safe-bottom) + 12px); z-index: 45; margin: 0 auto; max-width: 560px;
+  background: var(--panel); color: var(--fg); border: 1px solid var(--line); border-radius: 16px;
+  box-shadow: 0 12px 40px rgba(0,0,0,.3); padding: 14px 16px 12px;
+}
+.note-body.r-content { padding: 0; max-width: none; max-height: 45vh; overflow-y: auto; font-size: calc(var(--fs) * .88); }
+.note-body p:last-child { margin-bottom: 0; }
+.note-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
 .dim { position: fixed; inset: 0; background: #000; opacity: 0; pointer-events: none; z-index: 20; }
 
 .bar {

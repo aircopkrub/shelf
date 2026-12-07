@@ -64,7 +64,16 @@
   <div id="r-scroll" class="r-scroll" tabindex="0">
     <article id="r-content" class="r-content"></article>
   </div>
+  <div class="safe-strip top"></div><div class="safe-strip bottom"></div>
   <div id="dim" class="dim"></div>
+  <button id="jump-back" class="jump-back" type="button" hidden>↩ Back</button>
+  <div id="note-pop" class="note-pop" hidden>
+    <div id="note-body" class="note-body r-content"></div>
+    <div class="note-actions">
+      <button class="btn small" type="button" data-note="goto">Go to note</button>
+      <button class="btn small primary" type="button" data-note="close">Close</button>
+    </div>
+  </div>
 
   <header id="r-top" class="bar top">
     <button class="icon-btn" data-action="close" aria-label="Back">‹</button>
