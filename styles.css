@@ -117,6 +117,16 @@ input, select { font: inherit; color: inherit; }
 .r-content[data-font="serif"] { font-family: "Noto Serif Thai", "Noto Serif", Georgia, "Times New Roman", "Angsana New", serif; }
 .r-content[data-font="loop"]  { font-family: "Thonburi", "Sarabun", "TH Sarabun New", "Noto Sans Thai Looped", "Tahoma", sans-serif; }
 .r-content[data-font="mono"]  { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+/* first-line indent, like a printed book: no gap between paragraphs, none after headings or on centred lines */
+.r-content[data-indent="small"] { --indent: 2em; }
+.r-content[data-indent="large"] { --indent: 3.5em; }
+.r-content:is([data-indent="small"], [data-indent="large"]) p { text-indent: var(--indent); margin-bottom: .35em; }
+.r-content:is([data-indent="small"], [data-indent="large"]) :is(h1, h2, h3, h4, h5, h6, hr) + p,
+.r-content:is([data-indent="small"], [data-indent="large"]) :is(li, blockquote, td, th, figure, aside) p,
+.r-content:is([data-indent="small"], [data-indent="large"]) p:is([align="center"], [align="right"], [style*="center"], [style*="right"]),
+.r-content:is([data-indent="small"], [data-indent="large"]) p:has(> img:only-child),
+.r-content:is([data-indent="small"], [data-indent="large"]) p.end-mark { text-indent: 0; }
+.r-content p:is([style*="center"], [align="center"]) { text-align: center !important; }
 .r-content[data-align="justify"] p { text-align: justify; text-justify: inter-character; }
 
 /* normalise book markup so user settings win */
@@ -136,7 +146,6 @@ input, select { font: inherit; color: inherit; }
 .r-content sup, .r-content sub { font-size: .7em; line-height: 0; }
 .r-content .chap + .chap { border-top: 1px dashed var(--line); margin-top: 2.5em; padding-top: 1em; }
 .r-content .chap:empty { display: none; }
-.r-content .txt p { text-indent: 0; }
 .r-content .end-mark { text-align: center; color: var(--muted) !important; margin-top: 3em; font-size: .85em; }
 
 .safe-strip { position: fixed; left: 0; right: 0; z-index: 19; pointer-events: none; background: var(--bg); }
@@ -155,6 +164,7 @@ input, select { font: inherit; color: inherit; }
 }
 .note-body.r-content { padding: 0; max-width: none; max-height: 45vh; overflow-y: auto; font-size: calc(var(--fs) * .88); }
 .note-body p:last-child { margin-bottom: 0; }
+.note-body p { text-indent: 0 !important; }
 .note-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
 .dim { position: fixed; inset: 0; background: #000; opacity: 0; pointer-events: none; z-index: 20; }
 

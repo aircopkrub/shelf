@@ -6,7 +6,7 @@ const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
 
 /* ================= settings ================= */
-const DEFAULTS = { size: 19, line: 1.7, margin: 6, font: 'sans', theme: 'light', align: 'start', dim: 0, tap: 'on' };
+const DEFAULTS = { size: 19, line: 1.7, margin: 6, font: 'sans', theme: 'light', align: 'start', dim: 0, tap: 'on', indent: 'small' };
 const settings = { ...DEFAULTS, ...JSON.parse(localStorage.getItem('reader-settings') || '{}') };
 const saveSettings = () => localStorage.setItem('reader-settings', JSON.stringify(settings));
 
@@ -285,6 +285,7 @@ function applyReaderSettings() {
   content.style.setProperty('--mx', settings.margin + 'vw');
   content.dataset.font = settings.font;
   content.dataset.align = settings.align;
+  content.dataset.indent = settings.indent;
   $('#dim').style.opacity = settings.dim;
   applyTheme();
   // reflect in controls
@@ -292,7 +293,7 @@ function applyReaderSettings() {
   $('#s-line').value = settings.line; $('#s-line-val').textContent = Number(settings.line).toFixed(1);
   $('#s-margin').value = settings.margin; $('#s-margin-val').textContent = settings.margin;
   $('#s-dim').value = settings.dim;
-  for (const [grp, key] of [['#s-font', 'font'], ['#s-theme', 'theme'], ['#s-align', 'align'], ['#s-tap', 'tap']]) {
+  for (const [grp, key] of [['#s-font', 'font'], ['#s-theme', 'theme'], ['#s-align', 'align'], ['#s-indent', 'indent'], ['#s-tap', 'tap']]) {
     $(grp).querySelectorAll('.chip').forEach(c => c.classList.toggle('active', c.dataset.v === settings[key]));
   }
 }
@@ -561,7 +562,7 @@ $('#reader').addEventListener('click', e => {
 
 /* ---------- display settings ---------- */
 function changeSetting(key, value) {
-  const layoutChanging = ['size', 'line', 'margin', 'font'].includes(key);
+  const layoutChanging = ['size', 'line', 'margin', 'font', 'indent'].includes(key);
   const anchor = current?.kind === 'text' && layoutChanging ? getAnchor() : null;
   if (key === 'size') value = Math.min(40, Math.max(12, value));
   settings[key] = value;
@@ -574,7 +575,7 @@ $('#s-line').addEventListener('input', e => changeSetting('line', +e.target.valu
 $('#s-margin').addEventListener('input', e => changeSetting('margin', +e.target.value));
 $('#s-dim').addEventListener('input', e => changeSetting('dim', +e.target.value));
 $$('[data-set=size]').forEach(b => b.addEventListener('click', () => changeSetting('size', settings.size + +b.dataset.step)));
-for (const [grp, key] of [['#s-font', 'font'], ['#s-theme', 'theme'], ['#s-align', 'align'], ['#s-tap', 'tap']]) {
+for (const [grp, key] of [['#s-font', 'font'], ['#s-theme', 'theme'], ['#s-align', 'align'], ['#s-indent', 'indent'], ['#s-tap', 'tap']]) {
   $(grp).addEventListener('click', e => { const c = e.target.closest('.chip'); if (c) changeSetting(key, c.dataset.v); });
 }
 
