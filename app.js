@@ -310,6 +310,16 @@ async function openText(meta, blob) {
   const blocks = [...content.querySelectorAll(BLOCK_SEL)].filter(el => !el.parentElement.closest('svg,li,blockquote,pre,tr'));
   if (!blocks.length) blocks.push(content);
   const tocTargets = book.toc.map(t => ({ ...t, el: document.getElementById(t.id) })).filter(t => t.el);
+  for (const t of tocTargets) {
+    if (t.el.matches('p, div, span') && !t.el.matches('section') && t.el.textContent.trim().length <= 100 && !t.el.querySelector('p, div')) t.el.setAttribute('data-head', '');
+    else if (t.el.matches('section.chap')) {
+      // TOC points at the whole chapter: its first short line that matches the TOC label is the title
+      const norm = x => x.replace(/[\s“”"'‘’「」【】\[\]()（）~\-–—:：.]+/g, '').toLowerCase();
+      const first = [...t.el.querySelectorAll('p, div')].find(el => !el.querySelector('p, div') && el.textContent.trim());
+      const a = first && norm(first.textContent), b = norm(t.label);
+      if (a && a.length <= 100 && b && (a === b || a.includes(b) || b.includes(a))) first.setAttribute('data-head', '');
+    }
+  }
 
   current = { kind: 'text', meta, book, blocks, toc: tocTargets };
   $('#r-title').textContent = meta.title;

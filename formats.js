@@ -68,7 +68,8 @@ function byLocal(root, name) {
   // getElementsByTagName that ignores namespace prefixes (dc:title, opf:item …)
   const out = [];
   const all = root.getElementsByTagName('*');
-  for (const el of all) if ((el.localName || el.nodeName).toLowerCase() === name) out.push(el);
+  const want = name.toLowerCase();
+  for (const el of all) if ((el.localName || el.nodeName).toLowerCase() === want) out.push(el);
   return out;
 }
 
@@ -88,6 +89,7 @@ export function decodeText(buf) {
 
 const DROP = new Set(['script', 'style', 'link', 'meta', 'title', 'head', 'iframe', 'object', 'embed', 'form',
   'input', 'button', 'select', 'textarea', 'base', 'frame', 'frameset', 'applet', 'noscript', 'template', 'canvas']);
+const TITLE_CLASS = /(^|[\s_-])(title|chapter|chap|heading|head|h[1-4]|ch\d*|toc)([\s_-]|\d|$)/i;
 const STRIP_ATTR = new Set(['srcset', 'class', 'bgcolor', 'color', 'face', 'size', 'background']);
 
 // Clean a subtree in place. ctx: { chapter, path, pathToChapter: Map, imageUrl: path => url|undefined }
@@ -101,6 +103,7 @@ function sanitize(root, ctx) {
     for (const attr of [...el.attributes]) {
       const n = attr.name.toLowerCase();
       const sizeAttr = (n === 'width' || n === 'height') && tag !== 'svg' && tag !== 'image';
+      if (n === 'class' && TITLE_CLASS.test(attr.value) && /^(p|div|span|h\d|header)$/.test(tag) && el.textContent.trim().length <= 120) el.setAttribute('data-head', '');
       if (n.startsWith('on') || STRIP_ATTR.has(n) || sizeAttr) {
         el.removeAttribute(attr.name);
       }
@@ -149,6 +152,25 @@ function sanitize(root, ctx) {
     if (tag === 'video' || tag === 'audio' || tag === 'source') el.remove();
   }
   return root;
+}
+
+/* ---------------- chapter titles ---------------- */
+
+// Many Thai EPUBs set chapter titles as a styled <p>/<div> (class="chapter-title"), not <h1>.
+// Their CSS is dropped, so mark the title so the reader can style it as a heading.
+export function markChapterTitle(sec) {
+  const blocks = [...sec.querySelectorAll('p, div, h1, h2, h3, h4, h5, h6, header')]
+    .filter(el => !el.querySelector('p, div, h1, h2, h3, h4, h5, h6') && (el.textContent.trim() || el.querySelector('img, svg')));
+  for (const el of blocks.slice(0, 3)) {
+    if (/^H\d$/.test(el.tagName)) return;            // real heading already
+    const text = el.textContent.replace(/\s+/g, ' ').trim();
+    if (!text) continue;                               // e.g. a picture before the title
+    if (text.length > 80) return;
+    const styled = el.style.textAlign === 'center' || el.getAttribute('align') === 'center' ||
+      /bold|[6-9]00/.test(el.style.fontWeight) || [...el.childNodes].every(n => n.nodeType !== 1 && !n.textContent.trim() || /^(b|strong)$/i.test(n.nodeName));
+    if (el.hasAttribute('data-head') || HEADING_RE.test(text) || styled) { el.setAttribute('data-head', ''); return; }
+    return;                                            // first text is ordinary prose
+  }
 }
 
 /* ---------------- EPUB ---------------- */
@@ -262,6 +284,7 @@ async function loadEpub(blob) {
       sanitize(body, { chapter: i, path: e.spine[i].path, pathToChapter, imageUrl }); // clean while still inert
       const imported = document.importNode(body, true);
       while (imported.firstChild) sec.appendChild(imported.firstChild);
+      markChapterTitle(sec);
     }
     root.appendChild(sec);
   });
@@ -359,7 +382,7 @@ async function loadDocx(blob) {
 
 /* ---------------- TXT ---------------- */
 
-const HEADING_RE = /^\s*(บทที่|ตอนที่|ภาคที่|บทนำ|บทส่งท้าย|ปัจฉิมบท|อารัมภบท|คำนำ|chapter|part|prologue|epilogue|book)\b|^\s*(บทที่|ตอนที่)\s*\S+/i;
+export const HEADING_RE = /^[\s~\-–—_*#•·.:：|\[\]【】「」『』()（）<>《》〈〉\"“”'‘’=+]*(?:(?:บทที่|ตอนที่|ภาคที่|เล่มที่|ตอนพิเศษ)|ตอน\s*[\d๐-๙]|(?:บทนำ|คำนำ|บทส่งท้าย|ปัจฉิมบท|อารัมภบท|ปฐมบท|บทเกริ่น|ส่งท้าย)(?=[\s:：\-–—.”\"'’)）\]】」』》〉~]|$)|(?:chapter|part|prologue|epilogue|interlude|book)(?![a-z]))/i;
 
 async function loadTxt(blob) {
   const text = decodeText(await blob.arrayBuffer()).replace(/\r\n?/g, '\n');

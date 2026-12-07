@@ -121,7 +121,7 @@ input, select { font: inherit; color: inherit; }
 .r-content[data-indent="small"] { --indent: 2em; }
 .r-content[data-indent="large"] { --indent: 3.5em; }
 .r-content:is([data-indent="small"], [data-indent="large"]) p { text-indent: var(--indent); margin-bottom: .35em; }
-.r-content:is([data-indent="small"], [data-indent="large"]) :is(h1, h2, h3, h4, h5, h6, hr) + p,
+.r-content:is([data-indent="small"], [data-indent="large"]) :is(h1, h2, h3, h4, h5, h6, hr, [data-head]) + p,
 .r-content:is([data-indent="small"], [data-indent="large"]) :is(li, blockquote, td, th, figure, aside) p,
 .r-content:is([data-indent="small"], [data-indent="large"]) p:is([align="center"], [align="right"], [style*="center"], [style*="right"]),
 .r-content:is([data-indent="small"], [data-indent="large"]) p:has(> img:only-child),
@@ -144,7 +144,11 @@ input, select { font: inherit; color: inherit; }
 .r-content td, .r-content th { border: 1px solid var(--line); padding: 4px 8px; }
 .r-content hr { border: 0; border-top: 1px solid var(--line); margin: 2em 20%; }
 .r-content sup, .r-content sub { font-size: .7em; line-height: 0; }
-.r-content .chap + .chap { border-top: 1px dashed var(--line); margin-top: 2.5em; padding-top: 1em; }
+.r-content .chap + .chap { border-top: 1px solid var(--line); margin-top: 3.5em; padding-top: 2.5em; }
+.r-content [data-head] { font-size: 1.3em; font-weight: 700; line-height: 1.4; text-align: center; margin: .4em 0 1.1em; text-indent: 0 !important; }
+.r-content [data-head] * { font-size: inherit; }
+.r-content [data-head] p { text-indent: 0 !important; margin: 0; }
+.r-content [data-head] [data-head] { font-size: inherit; margin: 0; }
 .r-content .chap:empty { display: none; }
 .r-content .end-mark { text-align: center; color: var(--muted) !important; margin-top: 3em; font-size: .85em; }
 
