@@ -6,7 +6,7 @@ const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
 
 /* ================= settings ================= */
-const APP_VERSION = 'v8';
+const APP_VERSION = 'v9';
 const DEFAULTS = { size: 19, line: 1.7, margin: 6, font: 'sans', theme: 'light', align: 'start', dim: 0, tap: 'off', indent: 'small' };
 const settings = { ...DEFAULTS, ...JSON.parse(localStorage.getItem('reader-settings') || '{}') };
 // one-time: side-tap scrolling used to default to on; it caused accidental jumps while reading
@@ -383,7 +383,7 @@ function savePosition(now = false) {
 function currentChapter() {
   const t = current.toc;
   if (!t.length) return -1;
-  const y = scroller.scrollTop + scroller.clientHeight * 0.25;
+  const y = scroller.scrollTop + scroller.clientHeight * 0.5; // chapter of the line in the middle of the screen
   let idx = -1;
   for (let i = 0; i < t.length; i++) { if (blockTop(t[i].el) <= y) idx = i; else break; }
   return idx;

@@ -146,6 +146,9 @@ input, select { font: inherit; color: inherit; }
 .r-content sup, .r-content sub { font-size: .7em; line-height: 0; }
 .r-content .chap + .chap { border-top: 1px solid var(--line); margin-top: 3.5em; padding-top: 2.5em; }
 .r-content [data-head] { font-size: 1.3em; font-weight: 700; line-height: 1.4; text-align: center; margin: .4em 0 1.1em; text-indent: 0 !important; }
+/* a title in the middle of a chapter/file (Word, txt): breathing room above it */
+.r-content :is(p, div, ol, ul, blockquote, table, figure):not([data-head]) + [data-head],
+.r-content :is(p, div, ol, ul, blockquote, table, figure):not([data-head]) + :is(h1, h2, h3) { margin-top: 2.4em; }
 .r-content [data-head] * { font-size: inherit; }
 .r-content [data-head] p { text-indent: 0 !important; margin: 0; }
 .r-content [data-head] [data-head] { font-size: inherit; margin: 0; }
