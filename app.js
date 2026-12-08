@@ -6,9 +6,11 @@ const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
 
 /* ================= settings ================= */
-const APP_VERSION = 'v7';
-const DEFAULTS = { size: 19, line: 1.7, margin: 6, font: 'sans', theme: 'light', align: 'start', dim: 0, tap: 'on', indent: 'small' };
+const APP_VERSION = 'v8';
+const DEFAULTS = { size: 19, line: 1.7, margin: 6, font: 'sans', theme: 'light', align: 'start', dim: 0, tap: 'off', indent: 'small' };
 const settings = { ...DEFAULTS, ...JSON.parse(localStorage.getItem('reader-settings') || '{}') };
+// one-time: side-tap scrolling used to default to on; it caused accidental jumps while reading
+if (!settings.m1) { settings.tap = 'off'; settings.m1 = 1; localStorage.setItem('reader-settings', JSON.stringify(settings)); }
 const saveSettings = () => localStorage.setItem('reader-settings', JSON.stringify(settings));
 
 const THEME_COLORS = { light: '#ffffff', sepia: '#f4ecd8', green: '#dfeedd', dark: '#22252a', black: '#000000' };
@@ -388,8 +390,10 @@ function currentChapter() {
 }
 
 let uiRaf = 0;
+let liveAnchor = null; // where the reader is right now (updated every scroll frame)
 function updateProgressUI() {
   if (!current || current.kind !== 'text') return;
+  if (window.innerWidth === lastWidth) liveAnchor = getAnchor();
   const p = progress();
   const pct = (p * 100).toFixed(p < 0.1 ? 1 : 0) + '%';
   $('#r-percent').textContent = pct;
@@ -661,10 +665,14 @@ document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') { savePosition(true); if (current?.kind === 'pdf') savePdf(true); }
 });
 window.addEventListener('pagehide', () => { savePosition(true); if (current?.kind === 'pdf') savePdf(true); });
+// Re-anchor only when the WIDTH changes (rotation, split view): that's what reflows text.
+// Height changes (browser toolbar showing/hiding on tap) must not move the page.
+let lastWidth = window.innerWidth;
 window.addEventListener('resize', () => {
-  // layout already changed by the time we hear about it: go back to the last saved anchor
-  if (current?.kind !== 'text' || !current.meta.pos) return;
-  const a = current.meta.pos;
+  if (window.innerWidth === lastWidth) return;
+  lastWidth = window.innerWidth;
+  if (current?.kind !== 'text' || !liveAnchor) return;
+  const a = liveAnchor;
   requestAnimationFrame(() => restoreAnchor(a));
 });
 
