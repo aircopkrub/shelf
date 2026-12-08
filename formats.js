@@ -348,15 +348,36 @@ async function epubNcxToc(e, pathToChapter) {
   return out;
 }
 
+// TOC from the text itself, for books/documents without one:
+// real headings, marked titles, then lines like "บทที่ 1", then short all-bold lines (Word files).
 function headingToc(root) {
+  const isBold = el => [...el.childNodes].every(n => (n.nodeType === 3 && !n.textContent.trim()) || /^(B|STRONG)$/.test(n.nodeName) || (n.nodeType === 1 && n.textContent.trim() && n.querySelector('b, strong') && n.textContent.trim() === n.querySelector('b, strong').textContent.trim()))
+    && !!el.textContent.trim();
+  const leafP = [...root.querySelectorAll('p, div')].filter(el => !el.querySelector('p, div, h1, h2, h3, h4, h5, h6'));
+  if (!root.querySelector('h1, h2, h3, [data-head]')) {
+    const short = leafP.filter(el => { const t = el.textContent.trim(); return t && t.length <= 80; });
+    let hits = short.filter(el => HEADING_RE.test(el.textContent.trim()));
+    if (hits.length < 2) hits = short.filter(el => el.textContent.trim().length <= 60 && isBold(el));
+    hits.forEach(el => el.setAttribute('data-head', ''));
+    // "บทที่ 1" followed by a bold subtitle line → both are the title
+    hits.forEach(el => { const n = el.nextElementSibling; if (n && n.matches('p') && n.textContent.trim().length <= 60 && isBold(n)) n.setAttribute('data-head', ''); });
+  }
   const out = [];
-  root.querySelectorAll('h1, h2, h3').forEach((h, i) => {
+  let i = 0;
+  for (const h of root.querySelectorAll('h1, h2, h3, [data-head]')) {
+    if (h.parentElement.closest('[data-head]')) continue;
     const label = h.textContent.replace(/\s+/g, ' ').trim();
-    if (!label) return;
-    if (!h.id) h.id = `h-${i}`;
-    out.push({ label: label.slice(0, 120), id: h.id, level: Math.max(0, Number(h.tagName[1]) - 1) });
-  });
-  // collapse levels so the shallowest heading present is level 0
+    if (!label) continue;
+    const prev = h.previousElementSibling;
+    const level = /^H\d$/.test(h.tagName) ? Number(h.tagName[1]) - 1 : 0;
+    // merge consecutive title lines into one entry ("บทที่ 1" + "ราตรีแห่งทุ่งหญ้า")
+    if (prev && out.length && prev.id === out[out.length - 1].id && (prev.hasAttribute('data-head') || /^H\d$/.test(prev.tagName))) {
+      out[out.length - 1].label = (out[out.length - 1].label + ' ' + label).slice(0, 120);
+      continue;
+    }
+    if (!h.id) h.id = `h-${i++}`;
+    out.push({ label: label.slice(0, 120), id: h.id, level });
+  }
   const min = Math.min(...out.map(t => t.level));
   out.forEach(t => { t.level = Math.min(2, t.level - min); });
   return out;

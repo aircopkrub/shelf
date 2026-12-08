@@ -6,6 +6,7 @@ const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
 
 /* ================= settings ================= */
+const APP_VERSION = 'v7';
 const DEFAULTS = { size: 19, line: 1.7, margin: 6, font: 'sans', theme: 'light', align: 'start', dim: 0, tap: 'on', indent: 'small' };
 const settings = { ...DEFAULTS, ...JSON.parse(localStorage.getItem('reader-settings') || '{}') };
 const saveSettings = () => localStorage.setItem('reader-settings', JSON.stringify(settings));
@@ -42,7 +43,7 @@ async function refreshLibrary() {
   renderGrid();
   if (navigator.storage?.estimate) {
     const { usage, quota } = await navigator.storage.estimate();
-    $('#storage-info').textContent = `${items.length} file${items.length === 1 ? '' : 's'} · ${fmtSize(usage || 0)} used of ${fmtSize(quota || 0)} available on this device · nothing leaves your device`;
+    $('#storage-info').textContent = `${items.length} file${items.length === 1 ? '' : 's'} · ${fmtSize(usage || 0)} used of ${fmtSize(quota || 0)} available on this device · nothing leaves your device · Shelf ${APP_VERSION}`;
   }
 }
 
@@ -477,7 +478,7 @@ function noteContent(link, target) {
   clone.querySelectorAll('[id]').forEach(n => n.removeAttribute('id'));
   clone.removeAttribute('id');
   // drop the back-link like "[2]" at the start of the note
-  clone.querySelectorAll('a[data-goto]').forEach(a => { if (/^[\[(]?\w{1,4}[\])]?$/.test(a.textContent.trim())) a.remove(); });
+  clone.querySelectorAll('a[data-goto]').forEach(a => { if (/^([\[(]?\w{1,4}[\])]?|[↑↩⤴^]+)$/.test(a.textContent.trim())) a.remove(); });
   return clone;
 }
 function showNote(clone, target) {
@@ -486,6 +487,7 @@ function showNote(clone, target) {
   body.appendChild(clone.matches('li, dd') ? wrapChildren(clone) : clone); // a bare <li> would render with a bullet
   body.dataset.font = settings.font;
   body.style.setProperty('--fs', settings.size + 'px');
+  noteShownAt = scroller.scrollTop;
   $('#note-pop').hidden = false;
   $('#note-pop').onclick = e => {
     const a = e.target.dataset.note;
@@ -499,7 +501,11 @@ function wrapChildren(el) {
   while (el.firstChild) d.appendChild(el.firstChild);
   return d;
 }
-scroller.addEventListener('scroll', () => { if (!$('#note-pop').hidden) $('#note-pop').hidden = true; }, { passive: true });
+// Close the note only on a real scroll: iOS nudges the page a few px when a link is tapped.
+let noteShownAt = 0;
+scroller.addEventListener('scroll', () => {
+  if (!$('#note-pop').hidden && Math.abs(scroller.scrollTop - noteShownAt) > 80) $('#note-pop').hidden = true;
+}, { passive: true });
 
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape') {
