@@ -6,7 +6,7 @@ const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
 
 /* ================= settings ================= */
-const APP_VERSION = 'v9';
+const APP_VERSION = 'v10';
 const DEFAULTS = { size: 19, line: 1.7, margin: 6, font: 'sans', theme: 'light', align: 'start', dim: 0, tap: 'off', indent: 'small' };
 const settings = { ...DEFAULTS, ...JSON.parse(localStorage.getItem('reader-settings') || '{}') };
 // one-time: side-tap scrolling used to default to on; it caused accidental jumps while reading
@@ -324,6 +324,8 @@ async function openText(meta, blob) {
     }
   }
 
+  splitChapters(tocTargets);
+
   current = { kind: 'text', meta, book, blocks, toc: tocTargets };
   $('#r-title').textContent = meta.title;
   buildToc();
@@ -337,6 +339,28 @@ async function openText(meta, blob) {
   if (meta.pos) restoreAnchor(meta.pos); else scroller.scrollTop = 0;
   updateProgressUI();
   scroller.focus({ preventScroll: true });
+}
+
+// Word / txt books arrive as one long section. Cut it at every top-level chapter title so each chapter
+// is its own section with a page break before it (like MEB). Element order is unchanged, so saved
+// positions, footnotes and TOC links still work.
+function splitChapters(toc) {
+  const starts = new Set(toc.filter(t => t.level === 0).map(t => t.el));
+  let n = 0;
+  for (const sec of [...content.querySelectorAll('section.chap')]) {
+    const cuts = [...sec.children].filter((el, i) => i > 0 && starts.has(el) &&
+      [...sec.children].slice(0, i).some(prev => prev.textContent.trim() || prev.querySelector('img, svg')));
+    let cur = sec;
+    for (const el of cuts) {
+      const next = document.createElement('section');
+      next.className = sec.className;
+      next.id = `${sec.id}-s${++n}`;
+      cur.after(next);
+      while (el.nextSibling) next.appendChild(el.nextSibling); // everything after the title…
+      next.prepend(el);                                         // …plus the title itself
+      cur = next;
+    }
+  }
 }
 
 function blockTop(el) {
