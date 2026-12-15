@@ -6,7 +6,7 @@ const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
 
 /* ================= settings ================= */
-const APP_VERSION = 'v10';
+const APP_VERSION = 'v11';
 const DEFAULTS = { size: 19, line: 1.7, margin: 6, font: 'sans', theme: 'light', align: 'start', dim: 0, tap: 'off', indent: 'small' };
 const settings = { ...DEFAULTS, ...JSON.parse(localStorage.getItem('reader-settings') || '{}') };
 // one-time: side-tap scrolling used to default to on; it caused accidental jumps while reading
@@ -264,7 +264,7 @@ function showView(name) {
 async function closeItem(fromPop = false) {
   if (!current) return;
   const c = current;
-  if (c.kind === 'text') { $('#jump-back').hidden = true; $('#note-pop').hidden = true; backAnchor = null; savePosition(true); c.book.dispose(); $('#r-content').textContent = ''; closePanels(); }
+  if (c.kind === 'text') { ttsStop(); $('#jump-back').hidden = true; $('#note-pop').hidden = true; backAnchor = null; savePosition(true); c.book.dispose(); $('#r-content').textContent = ''; closePanels(); }
   if (c.kind === 'pdf') { savePdf(true); c.viewer.close(); }
   current = null;
   showView('library');
@@ -602,6 +602,7 @@ $('#reader').addEventListener('click', e => {
     $('#toc-list button.current')?.scrollIntoView({ block: 'center' });
   }
   if (act === 'settings') openPanel('#settings-panel');
+  if (act === 'listen') { if (tts.on) ttsStop(); else ttsStart(); }
 });
 
 /* ---------- display settings ---------- */
@@ -637,6 +638,169 @@ for (const ev of ['gesturestart', 'gesturechange']) document.addEventListener(ev
   }, { passive: false });
   scroller.addEventListener('touchend', e => { if (e.touches.length < 2) d0 = 0; });
 }
+
+/* ================= read aloud ================= */
+// Uses the phone's own voices (iOS ships a Thai voice), so it works offline. Reads block by block,
+// highlights the paragraph, scrolls along, keeps the screen awake (iOS stops web speech when it locks).
+const tts = { on: false, playing: false, idx: 0, chunks: [], ci: 0, gen: 0, rate: Number(settings.ttsRate) || 1, followPausedUntil: 0, voices: null, lock: null };
+const TTS_RATES = [0.8, 1, 1.2, 1.5, 1.8];
+const THAI = /[฀-๿]/;
+
+function ttsVoices() {
+  const all = speechSynthesis.getVoices();
+  if (!all.length) return null;
+  const rank = v => (/premium|enhanced|natural/i.test(v.name) ? 0 : 1) + (v.localService ? 0 : 2);
+  const pick = lang => all.filter(v => v.lang.replace('_', '-').toLowerCase().startsWith(lang)).sort((a, b) => rank(a) - rank(b))[0] || null;
+  return { th: pick('th'), en: pick('en') };
+}
+if ('speechSynthesis' in window) speechSynthesis.addEventListener?.('voiceschanged', () => { tts.voices = ttsVoices(); });
+
+// Spoken text of a block: skip footnote markers ([2], superscripts) and leftover link arrows.
+function ttsText(el) {
+  if (!el || el.matches('img, svg, hr') || el.closest('.end-mark')) return '';
+  const clone = el.cloneNode(true);
+  clone.querySelectorAll('sup, a[data-goto]').forEach(n => { if (n.textContent.trim().length <= 6) n.remove(); });
+  return clone.textContent.replace(/\[\d{1,4}\]|[↑↩]/g, '').replace(/\s+/g, ' ').trim();
+}
+
+// Long paragraphs are split at spaces / punctuation (Thai puts spaces between phrases) into ~220-char chunks.
+function ttsChunks(text) {
+  const parts = text.split(/(?<=[\s.!?…”"])/);
+  const out = [];
+  let cur = '';
+  for (const part of parts) {
+    if ((cur + part).length > 220 && cur.trim()) { out.push(cur.trim()); cur = ''; }
+    cur += part;
+    while (cur.length > 300) { out.push(cur.slice(0, 300)); cur = cur.slice(300); }
+  }
+  if (cur.trim()) out.push(cur.trim());
+  return out;
+}
+
+async function ttsKeepAwake(on) {
+  try {
+    if (on && 'wakeLock' in navigator && !tts.lock) {
+      tts.lock = await navigator.wakeLock.request('screen');
+      tts.lock.addEventListener('release', () => { tts.lock = null; });
+    } else if (!on && tts.lock) { await tts.lock.release(); tts.lock = null; }
+  } catch { /* not supported or refused: reading still works while the screen is on */ }
+}
+
+function ttsStart() {
+  if (!current || current.kind !== 'text') return;
+  if (!('speechSynthesis' in window)) { toast('Read-aloud is not supported in this browser'); return; }
+  tts.voices = tts.voices || ttsVoices();
+  if (tts.voices && !tts.voices.th) toast('No Thai voice found. Add one: Settings → Accessibility → Spoken Content → Voices → Thai', 6000);
+  try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch { /* older iOS */ }
+  // start at the first paragraph visible below the top bar
+  const barH = $('#reader').classList.contains('immersive') ? 0 : $('#r-top').offsetHeight;
+  const y = scroller.scrollTop + barH;
+  const i = scroller.scrollTop < 10 ? 0 : current.blocks.findIndex(b => blockTop(b) + b.getBoundingClientRect().height / 2 > y);
+  tts.idx = Math.max(0, i);
+  tts.on = true;
+  document.body.classList.add('tts-on');
+  $('#tts-bar').hidden = false;
+  $('#tts-rate').textContent = tts.rate + '×';
+  ttsKeepAwake(true);
+  ttsPlay(true);
+}
+
+function ttsStop() {
+  if (!tts.on) return;
+  tts.on = false; tts.playing = false; tts.gen++;
+  try { speechSynthesis.cancel(); } catch { /* ignore */ }
+  $$('.speaking').forEach(el => el.classList.remove('speaking'));
+  $('#tts-bar').hidden = true;
+  document.body.classList.remove('tts-on');
+  ttsKeepAwake(false);
+}
+
+function ttsSetPlaying(on) {
+  tts.playing = on;
+  $('#tts-play').textContent = on ? '⏸︎' : '▶︎';
+  $('#tts-play').setAttribute('aria-label', on ? 'Pause' : 'Play');
+}
+
+// (Re)start reading the current block from its first chunk (fresh=true) or the current chunk.
+function ttsPlay(fresh) {
+  const gen = ++tts.gen;
+  try { speechSynthesis.cancel(); } catch { /* ignore */ }
+  ttsSetPlaying(true);
+  if (fresh) ttsLoadBlock();
+  if (!tts.on) return;
+  setTimeout(() => ttsSpeak(gen), 60); // iOS drops a speak() issued in the same tick as cancel()
+}
+
+function ttsLoadBlock() {
+  const blocks = current.blocks;
+  while (tts.idx < blocks.length && !ttsText(blocks[tts.idx])) tts.idx++;
+  $$('.speaking').forEach(el => el.classList.remove('speaking'));
+  if (tts.idx >= blocks.length) { ttsStop(); toast('End of book'); return; }
+  const el = blocks[tts.idx];
+  el.classList.add('speaking');
+  tts.chunks = ttsChunks(ttsText(el));
+  tts.ci = 0;
+  if (Date.now() > tts.followPausedUntil) {
+    scroller.scrollTo({ top: blockTop(el) - scroller.clientHeight * 0.28, behavior: 'smooth' });
+  }
+}
+
+function ttsSpeak(gen) {
+  if (gen !== tts.gen || !tts.on || !tts.playing) return;
+  if (tts.ci >= tts.chunks.length) { tts.idx++; ttsLoadBlock(); if (tts.on) ttsSpeak(gen); return; }
+  const text = tts.chunks[tts.ci];
+  const u = new SpeechSynthesisUtterance(text);
+  const thai = THAI.test(text);
+  u.lang = thai ? 'th-TH' : 'en-US';
+  const v = tts.voices && (thai ? tts.voices.th : (tts.voices.en || tts.voices.th));
+  if (v) u.voice = v;
+  u.rate = tts.rate;
+  u.onend = () => { if (gen !== tts.gen) return; tts.ci++; ttsSpeak(gen); };
+  u.onerror = e => {
+    if (gen !== tts.gen || e.error === 'interrupted' || e.error === 'canceled') return;
+    tts.ci++; ttsSpeak(gen);
+  };
+  speechSynthesis.speak(u);
+}
+
+function ttsMove(dir) {
+  const blocks = current.blocks;
+  let i = tts.idx + dir;
+  while (i >= 0 && i < blocks.length && !ttsText(blocks[i])) i += dir;
+  tts.idx = Math.max(0, Math.min(blocks.length - 1, i));
+  tts.followPausedUntil = 0;
+  ttsPlay(true);
+}
+
+$('#tts-bar').addEventListener('click', e => {
+  e.stopPropagation();
+  const a = e.target.closest('[data-tts]')?.dataset.tts;
+  if (!a) return;
+  if (a === 'stop') ttsStop();
+  if (a === 'prev') ttsMove(-1);
+  if (a === 'next') ttsMove(1);
+  if (a === 'play') {
+    if (tts.playing) { tts.gen++; ttsSetPlaying(false); try { speechSynthesis.cancel(); } catch { /* ignore */ } }
+    else { tts.followPausedUntil = 0; ttsPlay(false); }
+  }
+  if (a === 'rate') {
+    tts.rate = TTS_RATES[(TTS_RATES.indexOf(tts.rate) + 1) % TTS_RATES.length];
+    settings.ttsRate = tts.rate; saveSettings();
+    $('#tts-rate').textContent = tts.rate + '×';
+    if (tts.playing) ttsPlay(false);
+  }
+});
+
+// If you scroll by hand while it reads, stop following for a few seconds so it doesn't yank the page.
+for (const ev of ['touchstart', 'wheel']) scroller.addEventListener(ev, () => { if (tts.on) tts.followPausedUntil = Date.now() + 8000; }, { passive: true });
+
+// iOS kills speech when the app is hidden; pick up again from the same paragraph when it comes back.
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && tts.on) {
+    if (tts.playing) ttsPlay(false);
+    ttsKeepAwake(true);
+  }
+});
 
 /* ================= pdf ================= */
 const pdfViewer = new PdfViewer({

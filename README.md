@@ -17,6 +17,7 @@ that branch, bump `VERSION` in `sw.js`, push.
 - Table of contents (EPUB nav/NCX; DOCX headings; TXT lines like `บทที่ / ตอนที่ / Chapter`)
 - Position slider + % + current chapter name
 - Thai legacy text files (TIS-620 / Windows-874) are detected automatically
+- Read aloud (▶︎ in the top bar): phone's own Thai voice, offline; highlights + follows the paragraph, speed, prev/next, keeps the screen awake
 - PDF: continuous vertical pages, zoom (buttons, pinch, Ctrl+scroll), remembers page and zoom, "save a copy"
 - Shelf: covers (EPUB cover / PDF first page), progress bars, search, sort, rename, mark unread, delete
 - Works offline after the first load (service worker); installable to the home screen

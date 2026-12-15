@@ -67,6 +67,13 @@
   <div class="safe-strip top"></div><div class="safe-strip bottom"></div>
   <div id="dim" class="dim"></div>
   <button id="jump-back" class="jump-back" type="button" hidden>↩ Back</button>
+  <div id="tts-bar" class="tts-bar" hidden>
+    <button class="tts-btn" data-tts="prev" aria-label="Previous paragraph">⏮︎</button>
+    <button class="tts-btn main" data-tts="play" id="tts-play" aria-label="Pause">⏸︎</button>
+    <button class="tts-btn" data-tts="next" aria-label="Next paragraph">⏭︎</button>
+    <button class="tts-btn rate" data-tts="rate" id="tts-rate" aria-label="Speed">1×</button>
+    <button class="tts-btn" data-tts="stop" aria-label="Stop reading">✕</button>
+  </div>
   <div id="note-pop" class="note-pop" hidden>
     <div id="note-body" class="note-body r-content"></div>
     <div class="note-actions">
@@ -78,6 +85,7 @@
   <header id="r-top" class="bar top">
     <button class="icon-btn" data-action="close" aria-label="Back">‹</button>
     <div class="bar-title" id="r-title"></div>
+    <button class="icon-btn listen-btn" data-action="listen" aria-label="Read aloud">▶︎</button>
     <button class="icon-btn" data-action="toc" aria-label="Contents">☰</button>
     <button class="icon-btn" data-action="settings" aria-label="Display settings">Aa</button>
   </header>
