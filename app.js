@@ -6,7 +6,7 @@ const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
 
 /* ================= settings ================= */
-const APP_VERSION = 'v13';
+const APP_VERSION = 'v14';
 const DEFAULTS = { size: 19, line: 1.7, margin: 6, font: 'sans', theme: 'light', align: 'start', dim: 0, tap: 'off', indent: 'small' };
 const settings = { ...DEFAULTS, ...JSON.parse(localStorage.getItem('reader-settings') || '{}') };
 // one-time: side-tap scrolling used to default to on; it caused accidental jumps while reading
@@ -601,7 +601,7 @@ $('#reader').addEventListener('click', e => {
     $$('#toc-list button').forEach((b, i) => b.classList.toggle('current', i === ci));
     $('#toc-list button.current')?.scrollIntoView({ block: 'center' });
   }
-  if (act === 'settings') openPanel('#settings-panel');
+  if (act === 'settings') { fillVoicePicker(); openPanel('#settings-panel'); }
   if (act === 'listen') { if (tts.on) ttsStop(); else ttsStart(); }
 });
 
@@ -646,14 +646,46 @@ const tts = { on: false, playing: false, idx: 0, chunks: [], ci: 0, gen: 0, rate
 const TTS_RATES = [0.8, 1, 1.2, 1.5, 1.8];
 const THAI = /[฀-๿]/;
 
+const isLang = (v, lang) => v.lang.replace('_', '-').toLowerCase().startsWith(lang);
+const voiceRank = v => (/premium|enhanced|natural|neural/i.test(v.name + ' ' + v.voiceURI) ? 0 : 1) + (v.localService ? 0 : 2);
 function ttsVoices() {
   const all = speechSynthesis.getVoices();
   if (!all.length) return null;
-  const rank = v => (/premium|enhanced|natural/i.test(v.name) ? 0 : 1) + (v.localService ? 0 : 2);
-  const pick = lang => all.filter(v => v.lang.replace('_', '-').toLowerCase().startsWith(lang)).sort((a, b) => rank(a) - rank(b))[0] || null;
-  return { th: pick('th'), en: pick('en') };
+  const pick = lang => all.filter(v => isLang(v, lang)).sort((a, b) => voiceRank(a) - voiceRank(b))[0] || null;
+  const chosen = settings.ttsVoice && all.find(v => v.voiceURI === settings.ttsVoice);
+  return { th: chosen || pick('th'), en: pick('en') };
 }
-if ('speechSynthesis' in window) speechSynthesis.addEventListener?.('voiceschanged', () => { tts.voices = ttsVoices(); });
+// Voice picker in Aa settings: every Thai voice installed on the phone, best first.
+function fillVoicePicker() {
+  const sel = $('#s-voice');
+  if (!('speechSynthesis' in window)) { sel.innerHTML = '<option>Not supported</option>'; sel.disabled = true; return; }
+  const th = speechSynthesis.getVoices().filter(v => isLang(v, 'th')).sort((a, b) => voiceRank(a) - voiceRank(b));
+  sel.textContent = '';
+  if (!th.length) { sel.add(new Option('No Thai voice installed — see below', '')); sel.disabled = true; return; }
+  sel.disabled = false;
+  sel.add(new Option('Automatic (best installed)', ''));
+  for (const v of th) {
+    const q = /premium/i.test(v.name + v.voiceURI) ? ' — Premium' : /enhanced/i.test(v.name + v.voiceURI) ? ' — Enhanced' : '';
+    sel.add(new Option(/premium|enhanced/i.test(v.name) ? v.name : v.name + q, v.voiceURI));
+  }
+  sel.value = th.some(v => v.voiceURI === settings.ttsVoice) ? settings.ttsVoice : '';
+}
+if ('speechSynthesis' in window) speechSynthesis.addEventListener?.('voiceschanged', () => { tts.voices = ttsVoices(); fillVoicePicker(); });
+$('#s-voice').addEventListener('change', e => {
+  settings.ttsVoice = e.target.value; saveSettings();
+  tts.voices = ttsVoices();
+  if (tts.playing) ttsPlay(false);
+});
+$('#voice-test').addEventListener('click', () => {
+  if (!('speechSynthesis' in window)) return;
+  tts.voices = ttsVoices();
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance('สวัสดีค่ะ นี่คือเสียงอ่านหนังสือ วันรุ่งขึ้นฉี่เหยียน เก๋อเกิน ออกเดินทางแต่เช้า');
+  u.lang = 'th-TH';
+  if (tts.voices?.th) u.voice = tts.voices.th;
+  u.rate = tts.rate;
+  speechSynthesis.speak(u);
+});
 
 // Spoken text of a block: skip footnote markers ([2], superscripts) and leftover link arrows.
 function ttsText(el) {
