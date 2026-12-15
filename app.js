@@ -6,7 +6,7 @@ const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
 
 /* ================= settings ================= */
-const APP_VERSION = 'v12';
+const APP_VERSION = 'v13';
 const DEFAULTS = { size: 19, line: 1.7, margin: 6, font: 'sans', theme: 'light', align: 'start', dim: 0, tap: 'off', indent: 'small' };
 const settings = { ...DEFAULTS, ...JSON.parse(localStorage.getItem('reader-settings') || '{}') };
 // one-time: side-tap scrolling used to default to on; it caused accidental jumps while reading
@@ -326,7 +326,7 @@ async function openText(meta, blob) {
 
   splitChapters(tocTargets);
 
-  current = { kind: 'text', meta, book, blocks, toc: tocTargets };
+  current = { kind: 'text', meta, book, blocks, toc: tocTargets, pairs: null };
   $('#r-title').textContent = meta.title;
   buildToc();
   applyReaderSettings();
@@ -669,7 +669,31 @@ function ttsText(el) {
 // "ใช้ iPhone ทุกวัน") which stay inside the phrase. Runs of 3+ English words become their own phrase
 // (read with the English voice) and only break at punctuation.
 // Returns [{ text, pause }] where pause is 'phrase' | 'sentence'.
-function ttsChunks(text) {
+// Names in translated novels often contain a space ("ฉี่เหยียน เก๋อเกิน") that looks like a phrase break.
+// Learn them from the book: count every space by the letters on each side; a pair that recurs
+// (same name, again and again) is kept together. Ordinary phrase breaks almost never repeat exactly.
+const PAIR_K = 5;      // letters looked at on each side of the space
+const PAIR_MIN = 3;    // occurrences in the book to count as a name / fixed phrase
+const pairKey = (a, b) => a.slice(-PAIR_K) + ' ' + b.slice(0, PAIR_K);
+function bookPairs() {
+  if (current.pairs) return current.pairs;
+  const text = content.textContent;
+  const counts = new Map();
+  const re = /\s+/g;
+  let m;
+  while ((m = re.exec(text))) {
+    const left = text.slice(Math.max(0, m.index - PAIR_K), m.index).split(/\s/).pop();
+    const right = text.slice(re.lastIndex, re.lastIndex + PAIR_K).split(/\s/)[0];
+    if (!left || !right || !THAI.test(left) || !THAI.test(right)) continue;
+    const k = left + ' ' + right;
+    counts.set(k, (counts.get(k) || 0) + 1);
+  }
+  current.pairs = counts;
+  return counts;
+}
+const ttsTogether = (a, b) => (bookPairs().get(pairKey(a, b)) || 0) >= PAIR_MIN;
+
+function ttsChunks(text, together = () => false) {
   const tokens = text.split(/\s+/).filter(Boolean);
   if (!tokens.length) return [];
   // group consecutive non-Thai tokens into runs; short runs (< 3 words) are "inline" and glue to neighbours
@@ -692,7 +716,7 @@ function ttsChunks(text) {
     if (/^ๆ/.test(b)) brk = false;                                   // "เล็ก ๆ"
     else if (inline[i] || inline[i - 1]) brk = ENDS.test(a);          // numbers / short English inside Thai
     else if (kind[i - 1] === 'lat' && kind[i] === 'lat') brk = /[,;:.!?…]["”’)]*$/.test(a); // English: punctuation only
-    else brk = true;                                                  // Thai phrase boundary
+    else brk = !together(a, b);                                       // Thai phrase boundary, unless a name
     if (brk) { out.push(cur); cur = b; } else cur += ' ' + b;
   }
   out.push(cur);
@@ -768,7 +792,7 @@ function ttsLoadBlock() {
   if (tts.idx >= blocks.length) { ttsStop(); toast('End of book'); return; }
   const el = blocks[tts.idx];
   el.classList.add('speaking');
-  tts.chunks = ttsChunks(ttsText(el));
+  tts.chunks = ttsChunks(ttsText(el), ttsTogether);
   tts.ci = 0;
   if (Date.now() > tts.followPausedUntil) {
     scroller.scrollTo({ top: blockTop(el) - scroller.clientHeight * 0.28, behavior: 'smooth' });
