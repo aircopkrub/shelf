@@ -6,7 +6,7 @@ const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
 
 /* ================= settings ================= */
-const APP_VERSION = 'v11';
+const APP_VERSION = 'v12';
 const DEFAULTS = { size: 19, line: 1.7, margin: 6, font: 'sans', theme: 'light', align: 'start', dim: 0, tap: 'off', indent: 'small' };
 const settings = { ...DEFAULTS, ...JSON.parse(localStorage.getItem('reader-settings') || '{}') };
 // one-time: side-tap scrolling used to default to on; it caused accidental jumps while reading
@@ -664,17 +664,47 @@ function ttsText(el) {
 }
 
 // Long paragraphs are split at spaces / punctuation (Thai puts spaces between phrases) into ~220-char chunks.
+// Split a paragraph into spoken phrases. Thai marks phrase breaks with spaces, so each space between
+// Thai words is a pause — except before ๆ, and around numbers / short English bits ("บทที่ 6",
+// "ใช้ iPhone ทุกวัน") which stay inside the phrase. Runs of 3+ English words become their own phrase
+// (read with the English voice) and only break at punctuation.
+// Returns [{ text, pause }] where pause is 'phrase' | 'sentence'.
 function ttsChunks(text) {
-  const parts = text.split(/(?<=[\s.!?…”"])/);
-  const out = [];
-  let cur = '';
-  for (const part of parts) {
-    if ((cur + part).length > 220 && cur.trim()) { out.push(cur.trim()); cur = ''; }
-    cur += part;
-    while (cur.length > 300) { out.push(cur.slice(0, 300)); cur = cur.slice(300); }
+  const tokens = text.split(/\s+/).filter(Boolean);
+  if (!tokens.length) return [];
+  // group consecutive non-Thai tokens into runs; short runs (< 3 words) are "inline" and glue to neighbours
+  const kind = tokens.map(t => (THAI.test(t) ? 'th' : 'lat'));
+  const inline = new Array(tokens.length).fill(false);
+  for (let i = 0; i < tokens.length;) {
+    if (kind[i] === 'th') { i++; continue; }
+    let j = i;
+    while (j < tokens.length && kind[j] === 'lat') j++;
+    const words = tokens.slice(i, j).filter(t => /[A-Za-z]{2,}/.test(t)).length;
+    if (words < 3) for (let k = i; k < j; k++) inline[k] = true;
+    i = j;
   }
-  if (cur.trim()) out.push(cur.trim());
-  return out;
+  const ENDS = /[.!?…]["”’)]*$|["”’]$/;
+  const out = [];
+  let cur = tokens[0];
+  for (let i = 1; i < tokens.length; i++) {
+    const a = tokens[i - 1], b = tokens[i];
+    let brk;
+    if (/^ๆ/.test(b)) brk = false;                                   // "เล็ก ๆ"
+    else if (inline[i] || inline[i - 1]) brk = ENDS.test(a);          // numbers / short English inside Thai
+    else if (kind[i - 1] === 'lat' && kind[i] === 'lat') brk = /[,;:.!?…]["”’)]*$/.test(a); // English: punctuation only
+    else brk = true;                                                  // Thai phrase boundary
+    if (brk) { out.push(cur); cur = b; } else cur += ' ' + b;
+  }
+  out.push(cur);
+  // hard-split anything very long (no spaces) so the voice engine doesn't choke
+  const res = [];
+  for (const t of out) {
+    for (let k = 0; k < t.length; k += 250) {
+      const piece = t.slice(k, k + 250);
+      res.push({ text: piece, pause: k + 250 >= t.length && ENDS.test(t) ? 'sentence' : 'phrase' });
+    }
+  }
+  return res;
 }
 
 async function ttsKeepAwake(on) {
@@ -745,21 +775,27 @@ function ttsLoadBlock() {
   }
 }
 
+// gap after a phrase / sentence / paragraph, in ms at 1× (shorter when reading faster)
+const TTS_PAUSE = { phrase: 180, sentence: 420, paragraph: 650 };
 function ttsSpeak(gen) {
   if (gen !== tts.gen || !tts.on || !tts.playing) return;
   if (tts.ci >= tts.chunks.length) { tts.idx++; ttsLoadBlock(); if (tts.on) ttsSpeak(gen); return; }
-  const text = tts.chunks[tts.ci];
-  const u = new SpeechSynthesisUtterance(text);
-  const thai = THAI.test(text);
+  const chunk = tts.chunks[tts.ci];
+  const u = new SpeechSynthesisUtterance(chunk.text);
+  const thai = THAI.test(chunk.text);
   u.lang = thai ? 'th-TH' : 'en-US';
   const v = tts.voices && (thai ? tts.voices.th : (tts.voices.en || tts.voices.th));
   if (v) u.voice = v;
   u.rate = tts.rate;
-  u.onend = () => { if (gen !== tts.gen) return; tts.ci++; ttsSpeak(gen); };
-  u.onerror = e => {
-    if (gen !== tts.gen || e.error === 'interrupted' || e.error === 'canceled') return;
-    tts.ci++; ttsSpeak(gen);
+  const next = () => {
+    if (gen !== tts.gen) return;
+    const last = tts.ci === tts.chunks.length - 1;
+    const ms = TTS_PAUSE[last ? 'paragraph' : chunk.pause] / tts.rate;
+    tts.ci++;
+    setTimeout(() => ttsSpeak(gen), ms);
   };
+  u.onend = next;
+  u.onerror = e => { if (e.error === 'interrupted' || e.error === 'canceled') return; next(); };
   speechSynthesis.speak(u);
 }
 
