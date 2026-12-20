@@ -6,7 +6,7 @@ const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
 
 /* ================= settings ================= */
-const APP_VERSION = 'v16';
+const APP_VERSION = 'v17';
 const DEFAULTS = { size: 19, line: 1.7, margin: 6, font: 'sans', theme: 'light', align: 'start', dim: 0, tap: 'off', indent: 'small' };
 const settings = { ...DEFAULTS, ...JSON.parse(localStorage.getItem('reader-settings') || '{}') };
 // one-time: side-tap scrolling used to default to on; it caused accidental jumps while reading
@@ -22,9 +22,9 @@ applyTheme();
 
 /* ================= ui helpers ================= */
 let toastTimer;
-function toast(msg, ms = 2600) {
+function toast(msg, ms = 2600, cls = '') {
   const t = $('#toast');
-  t.textContent = msg; t.hidden = false;
+  t.textContent = msg; t.hidden = false; t.className = 'toast ' + cls;
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => { t.hidden = true; }, ms);
 }
@@ -91,12 +91,22 @@ function renderGrid() {
     card.appendChild(cover);
     const prog = document.createElement('div');
     prog.className = 'bar-prog';
-    prog.innerHTML = `<i style="width:${Math.round((m.progress || 0) * 100)}%"></i>`;
+    prog.innerHTML = `<i style="width:${m.finished ? 100 : Math.round((m.progress || 0) * 100)}%"></i>`;
     card.appendChild(prog);
+    if (m.finished) {
+      card.classList.add('finished');
+      const fb = document.createElement('span'); fb.className = 'done-badge'; fb.textContent = '✓ Finished';
+      cover.appendChild(fb);
+    }
     const t = document.createElement('div'); t.className = 't'; t.textContent = m.title; card.appendChild(t);
     const a = document.createElement('div'); a.className = 'a';
     a.textContent = m.type === 'pdf' && m.pages ? `${m.pages} pages · ${fmtSize(m.size)}` : (m.author || fmtSize(m.size));
     card.appendChild(a);
+    if (m.chapters && m.done?.length && !m.finished) {
+      const c = document.createElement('div'); c.className = 'chap-count';
+      c.textContent = `✓ ${m.done.length} / ${m.chapters} chapters`;
+      card.appendChild(c);
+    }
     grid.appendChild(card);
   }
 }
@@ -136,7 +146,7 @@ function showMenu(id, anchor) {
       const t = prompt('Title', m.title);
       if (t && t.trim()) { m.title = t.trim(); await db.putMeta(m); renderGrid(); }
     }
-    if (a === 'reset') { m.progress = 0; m.pos = null; m.page = 1; await db.putMeta(m); renderGrid(); }
+    if (a === 'reset') { m.progress = 0; m.pos = null; m.page = 1; m.done = []; m.finished = false; await db.putMeta(m); renderGrid(); }
     if (a === 'save') saveCopy(m);
     if (a === 'delete' && confirm(`Delete "${m.title}" from this device?`)) {
       await db.remove(id);
@@ -327,6 +337,7 @@ async function openText(meta, blob) {
   splitChapters(tocTargets);
 
   current = { kind: 'text', meta, book, blocks, toc: tocTargets, pairs: null };
+  setupChapters();
   $('#r-title').textContent = meta.title;
   buildToc();
   applyReaderSettings();
@@ -392,6 +403,54 @@ function progress() {
 }
 
 let saveTimer;
+/* ---- chapter finished: a small win when the reader reaches the end of a chapter ---- */
+// Real chapters = sections with some text (skips cover, title and contents pages).
+function setupChapters() {
+  const secs = [...content.querySelectorAll('section.chap')].filter(s => s.textContent.trim().length > 300);
+  const m = current.meta;
+  current.chaps = secs;
+  current.chapIn = { sec: null, since: 0 };
+  m.chapters = secs.length;
+  m.done = (m.done || []).filter(i => i < secs.length);
+  secs.forEach((s, i) => { s.dataset.ci = i; if (m.done.includes(i)) markDone(s, false); });
+}
+function chapterLabel(sec) {
+  const t = current.toc.find(t => t.el === sec || sec.contains(t.el));
+  return t ? t.label : 'Chapter ' + (+sec.dataset.ci + 1);
+}
+function markDone(sec, celebrate) {
+  const m = current.meta, n = current.chaps.length;
+  sec.classList.add('done');
+  sec.dataset.done = `✓ Chapter done · ${+sec.dataset.ci + 1} of ${n}`;
+  if (!celebrate) return;
+  m.done.push(+sec.dataset.ci);
+  if (m.done.length >= n && !m.finished) {
+    m.finished = true;
+    toast(`🎉 Book finished! All ${n} chapters`, 4000, 'win');
+  } else {
+    toast(`✓ ${chapterLabel(sec)} done · ${m.done.length} / ${n}`, 2800, 'win');
+  }
+  buildToc();
+  savePosition(true);
+}
+function checkChapterDone() {
+  if (!current || current.kind !== 'text' || !current.chaps?.length) return;
+  const mid = scroller.scrollTop + scroller.clientHeight * 0.5;
+  const sec = current.chaps.filter(s => s.offsetTop <= mid).pop();
+  if (!sec) return;
+  const now = Date.now();
+  if (current.chapIn.sec !== sec) current.chapIn = { sec, since: now };
+  if (sec.classList.contains('done')) return;
+  // the last line of the chapter is on screen, and the reader actually spent time in it (not a quick fling past)
+  const last = [...sec.children].reverse().find(el => el.textContent.trim() || el.querySelector('img'));
+  if (!last) return;
+  const endVisible = last.getBoundingClientRect().bottom <= scroller.getBoundingClientRect().bottom - 40;
+  const short = sec.offsetHeight < scroller.clientHeight * 2;
+  if (endVisible && (short || now - current.chapIn.since > 8000 || tts.on)) markDone(sec, true);
+}
+scroller.addEventListener('scroll', () => { clearTimeout(checkChapterDone.t); checkChapterDone.t = setTimeout(checkChapterDone, 250); }, { passive: true });
+setInterval(checkChapterDone, 3000); // catches a reader who stops right at the chapter end
+
 function savePosition(now = false) {
   if (!current || current.kind !== 'text') return;
   clearTimeout(saveTimer);
@@ -632,6 +691,7 @@ function buildToc() {
     li.className = 'l' + Math.min(2, t.level);
     const b = document.createElement('button');
     b.textContent = t.label; b.dataset.i = i;
+    if (t.el.closest('section.chap.done')) b.classList.add('done');
     li.appendChild(b); ol.appendChild(li);
   });
 }
