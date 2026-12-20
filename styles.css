@@ -102,7 +102,21 @@ input, select { font: inherit; color: inherit; }
   touch-action: pan-y; /* our own pinch = font size; also kills iOS double-tap zoom */
   position: absolute; inset: 0; overflow-y: auto; overflow-x: hidden;
   -webkit-overflow-scrolling: touch; outline: none; overscroll-behavior: contain;
+  scrollbar-width: none; /* iOS lets you drag the native bar through the whole book: use our chapter scrubber */
 }
+.r-scroll::-webkit-scrollbar { display: none; width: 0; height: 0; }
+/* Chapter scrubber: right edge, covers the current chapter only */
+.scrub {
+  position: absolute; right: 0; width: 36px; z-index: 6;
+  top: calc(var(--safe-top) + 64px); bottom: calc(var(--safe-bottom) + 70px);
+  touch-action: none; pointer-events: none; opacity: 0; transition: opacity .35s;
+}
+.scrub.show, .scrub.drag { opacity: 1; pointer-events: auto; }
+.scrub-thumb {
+  position: absolute; right: 4px; width: 6px; min-height: 36px; border-radius: 3px;
+  background: var(--muted); opacity: .75; transition: width .15s;
+}
+.scrub.drag .scrub-thumb { width: 10px; opacity: 1; background: var(--accent); }
 .r-content {
   --fs: 19px; --lh: 1.7; --mx: 6vw;
   font-size: var(--fs); line-height: var(--lh);

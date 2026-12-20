@@ -6,7 +6,7 @@ const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
 
 /* ================= settings ================= */
-const APP_VERSION = 'v15';
+const APP_VERSION = 'v16';
 const DEFAULTS = { size: 19, line: 1.7, margin: 6, font: 'sans', theme: 'light', align: 'start', dim: 0, tap: 'off', indent: 'small' };
 const settings = { ...DEFAULTS, ...JSON.parse(localStorage.getItem('reader-settings') || '{}') };
 // one-time: side-tap scrolling used to default to on; it caused accidental jumps while reading
@@ -529,6 +529,61 @@ function wrapChildren(el) {
   while (el.firstChild) d.appendChild(el.firstChild);
   return d;
 }
+/* ---- chapter scrubber: dragging the right edge moves within the current chapter only ---- */
+const scrub = { el: $('#r-scrub'), sec: null, top: 0, range: 1, hideT: 0, dragging: false };
+function chapterAt(y) {
+  const secs = $('#r-content').querySelectorAll('section.chap');
+  let found = null;
+  for (const s of secs) { if (s.offsetTop <= y) found = s; else break; }
+  return found || secs[0] || $('#r-content');
+}
+function scrubBounds(sec) {
+  const top = sec.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop;
+  const end = Math.min(top + sec.offsetHeight - scroller.clientHeight * 0.5, scroller.scrollHeight - scroller.clientHeight);
+  return { top, range: Math.max(1, end - top) };
+}
+function scrubDraw() {
+  const track = scrub.el.clientHeight;
+  const thumb = scrub.el.firstElementChild;
+  const h = Math.max(36, Math.min(track, track * scroller.clientHeight / (scrub.range + scroller.clientHeight)));
+  const f = Math.min(1, Math.max(0, (scroller.scrollTop - scrub.top) / scrub.range));
+  thumb.style.height = h + 'px';
+  thumb.style.top = (f * (track - h)) + 'px';
+}
+function scrubUpdate() {
+  if (!current || current.kind !== 'text' || scrub.dragging) return;
+  scrub.sec = chapterAt(scroller.scrollTop + scroller.clientHeight * 0.5);
+  Object.assign(scrub, scrubBounds(scrub.sec));
+  scrubDraw();
+  scrub.el.classList.add('show');
+  clearTimeout(scrub.hideT);
+  scrub.hideT = setTimeout(() => scrub.el.classList.remove('show'), 1500);
+}
+scroller.addEventListener('scroll', () => requestAnimationFrame(scrubUpdate), { passive: true });
+function scrubTo(clientY) {
+  const r = scrub.el.getBoundingClientRect();
+  const h = scrub.el.firstElementChild.offsetHeight;
+  const f = Math.min(1, Math.max(0, (clientY - r.top - h / 2) / Math.max(1, r.height - h)));
+  scroller.scrollTop = scrub.top + f * scrub.range;
+  scrubDraw();
+}
+scrub.el.addEventListener('pointerdown', e => {
+  e.preventDefault(); e.stopPropagation();
+  scrub.dragging = true; scrub.el.classList.add('drag');
+  scrub.el.setPointerCapture(e.pointerId);
+  clearTimeout(scrub.hideT);
+  scrubTo(e.clientY);
+});
+scrub.el.addEventListener('pointermove', e => { if (scrub.dragging) { e.preventDefault(); scrubTo(e.clientY); } });
+const scrubEnd = () => {
+  if (!scrub.dragging) return;
+  scrub.dragging = false; scrub.el.classList.remove('drag');
+  scrub.hideT = setTimeout(() => scrub.el.classList.remove('show'), 1500);
+};
+scrub.el.addEventListener('pointerup', scrubEnd);
+scrub.el.addEventListener('pointercancel', scrubEnd);
+scrub.el.addEventListener('click', e => e.stopPropagation());
+
 // Close the note only on a real scroll: iOS nudges the page a few px when a link is tapped.
 let noteShownAt = 0;
 scroller.addEventListener('scroll', () => {
