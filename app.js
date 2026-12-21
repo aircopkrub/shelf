@@ -6,7 +6,7 @@ const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
 
 /* ================= settings ================= */
-const APP_VERSION = 'v17';
+const APP_VERSION = 'v18';
 const DEFAULTS = { size: 19, line: 1.7, margin: 6, font: 'sans', theme: 'light', align: 'start', dim: 0, tap: 'off', indent: 'small' };
 const settings = { ...DEFAULTS, ...JSON.parse(localStorage.getItem('reader-settings') || '{}') };
 // one-time: side-tap scrolling used to default to on; it caused accidental jumps while reading
@@ -403,50 +403,70 @@ function progress() {
 }
 
 let saveTimer;
-/* ---- chapter finished: a small win when the reader reaches the end of a chapter ---- */
-// Real chapters = sections with some text (skips cover, title and contents pages).
+/* ---- chapters = contents entries (leaf level), each running to the next entry ---- */
+// Used by the bottom slider (moves within the current chapter) and the "chapter done" marks.
 function setupChapters() {
-  const secs = [...content.querySelectorAll('section.chap')].filter(s => s.textContent.trim().length > 300);
+  const t = current.toc;
+  const leaves = t.filter((e, i) => !(t[i + 1] && t[i + 1].level > e.level));
   const m = current.meta;
-  current.chaps = secs;
-  current.chapIn = { sec: null, since: 0 };
-  m.chapters = secs.length;
-  m.done = (m.done || []).filter(i => i < secs.length);
-  secs.forEach((s, i) => { s.dataset.ci = i; if (m.done.includes(i)) markDone(s, false); });
+  current.chs = leaves;
+  current.chapIn = { i: -1, since: 0 };
+  if (m.doneV !== 2) { m.done = []; m.finished = false; m.doneV = 2; } // old section-based marks were wrong for Word files
+  m.chapters = leaves.length;
+  m.done = (m.done || []).filter(i => i < leaves.length);
+  m.done.forEach(i => addDoneMark(i));
 }
-function chapterLabel(sec) {
-  const t = current.toc.find(t => t.el === sec || sec.contains(t.el));
-  return t ? t.label : 'Chapter ' + (+sec.dataset.ci + 1);
+function chStart(i) { return blockTop(current.chs[i].el) - 8; }
+function chEnd(i) {
+  const n = current.chs[i + 1];
+  if (n) return blockTop(n.el) - 8;
+  const last = current.blocks[current.blocks.length - 1];
+  return last ? blockTop(last) + last.offsetHeight : scroller.scrollHeight;
 }
-function markDone(sec, celebrate) {
-  const m = current.meta, n = current.chaps.length;
-  sec.classList.add('done');
-  sec.dataset.done = `✓ Chapter done · ${+sec.dataset.ci + 1} of ${n}`;
-  if (!celebrate) return;
-  m.done.push(+sec.dataset.ci);
+function chAt(y) {
+  const c = current.chs;
+  if (!c?.length) return -1;
+  let idx = -1;
+  for (let i = 0; i < c.length; i++) { if (chStart(i) <= y) idx = i; else break; }
+  return idx;
+}
+function addDoneMark(i) {
+  const n = current.chs.length;
+  const mark = document.createElement('div');
+  mark.className = 'chap-mark';
+  mark.textContent = `✓ Chapter done · ${i + 1} of ${n}`;
+  const next = current.chs[i + 1]?.el;
+  if (!next) { content.querySelector('section.chap:last-of-type, :scope > *:last-child')?.append(mark); return; }
+  const sec = next.matches('section.chap') ? next : next.parentElement.matches('section.chap') && next === next.parentElement.firstElementChild ? next.parentElement : null;
+  if (sec && sec.previousElementSibling) sec.previousElementSibling.append(mark);
+  else next.before(mark);
+}
+function markDone(i) {
+  const m = current.meta, n = current.chs.length;
+  if (m.done.includes(i)) return;
+  m.done.push(i);
+  addDoneMark(i);
   if (m.done.length >= n && !m.finished) {
     m.finished = true;
     toast(`🎉 Book finished! All ${n} chapters`, 4000, 'win');
   } else {
-    toast(`✓ ${chapterLabel(sec)} done · ${m.done.length} / ${n}`, 2800, 'win');
+    toast(`✓ ${current.chs[i].label} done · ${m.done.length} / ${n}`, 2800, 'win');
   }
   buildToc();
   savePosition(true);
 }
 function checkChapterDone() {
-  if (!current || current.kind !== 'text' || !current.chaps?.length) return;
-  const mid = scroller.scrollTop + scroller.clientHeight * 0.5;
-  const sec = current.chaps.filter(s => s.offsetTop <= mid).pop();
-  if (!sec) return;
+  if (!current || current.kind !== 'text' || !current.chs?.length) return;
+  const i = chAt(scroller.scrollTop + scroller.clientHeight * 0.5);
+  if (i < 0) return;
   const now = Date.now();
-  if (current.chapIn.sec !== sec) current.chapIn = { sec, since: now };
-  if (sec.classList.contains('done')) return;
-  // the last line of the chapter is on screen, and the reader actually spent time in it (not a quick fling past)
-  const last = [...sec.children].reverse().find(el => el.textContent.trim() || el.querySelector('img'));
-  if (!last) return;
-  const endVisible = last.getBoundingClientRect().bottom <= scroller.getBoundingClientRect().bottom - 40;
-  const short = sec.offsetHeight < scroller.clientHeight * 2;
-  if (endVisible && (short || now - current.chapIn.since > 8000 || tts.on)) markDone(sec, true);
+  if (current.chapIn.i !== i) current.chapIn = { i, since: now };
+  if (current.meta.done.includes(i)) return;
+  // the end of the chapter is on screen, and the reader actually spent time in it (not a quick fling past)
+  const end = chEnd(i);
+  const endVisible = end <= scroller.scrollTop + scroller.clientHeight - 40;
+  const short = end - chStart(i) < scroller.clientHeight * 2;
+  if (endVisible && (short || now - current.chapIn.since > 8000 || tts.on)) markDone(i);
 }
 scroller.addEventListener('scroll', () => { clearTimeout(checkChapterDone.t); checkChapterDone.t = setTimeout(checkChapterDone, 250); }, { passive: true });
 setInterval(checkChapterDone, 3000); // catches a reader who stops right at the chapter end
@@ -481,7 +501,7 @@ function updateProgressUI() {
   const pct = (p * 100).toFixed(p < 0.1 ? 1 : 0) + '%';
   $('#r-percent').textContent = pct;
   $('#r-mini').textContent = pct;
-  if (!sliding) $('#r-progress').value = Math.round(p * 1000);
+  if (!sliding) $('#r-progress').value = Math.round(sliderFrac() * 1000);
   const ci = currentChapter();
   $('#r-chapter').textContent = ci >= 0 ? current.toc[ci].label : '';
 }
@@ -498,12 +518,21 @@ scroller.addEventListener('scroll', () => {
 }, { passive: true });
 
 let sliding = false;
+// The bottom slider covers the current chapter only (whole book if there is no contents list).
+function sliderRange() {
+  if (sliding && sliderRange.locked) return sliderRange.locked;
+  const i = current.chs?.length ? chAt(scroller.scrollTop + scroller.clientHeight * 0.5) : -1;
+  if (i < 0) return { top: 0, len: Math.max(1, scroller.scrollHeight - scroller.clientHeight - window.innerHeight * 0.45 + 40) };
+  const top = chStart(i);
+  return { top, len: Math.max(1, chEnd(i) - top - scroller.clientHeight * 0.6) };
+}
+function sliderFrac() { const r = sliderRange(); return Math.min(1, Math.max(0, (scroller.scrollTop - r.top) / r.len)); }
 $('#r-progress').addEventListener('input', e => {
-  sliding = true;
-  const max = scroller.scrollHeight - scroller.clientHeight - window.innerHeight * 0.45 + 40;
-  scroller.scrollTop = (e.target.value / 1000) * max;
+  if (!sliding) { sliderRange.locked = null; sliderRange.locked = sliderRange(); sliding = true; }
+  const r = sliderRange.locked;
+  scroller.scrollTop = r.top + (e.target.value / 1000) * r.len;
 });
-$('#r-progress').addEventListener('change', () => { sliding = false; lastScrollTop = scroller.scrollTop; savePosition(); });
+$('#r-progress').addEventListener('change', () => { sliding = false; sliderRange.locked = null; lastScrollTop = scroller.scrollTop; savePosition(); });
 
 function pageScroll(dir) {
   const lh = settings.size * settings.line;
@@ -588,61 +617,6 @@ function wrapChildren(el) {
   while (el.firstChild) d.appendChild(el.firstChild);
   return d;
 }
-/* ---- chapter scrubber: dragging the right edge moves within the current chapter only ---- */
-const scrub = { el: $('#r-scrub'), sec: null, top: 0, range: 1, hideT: 0, dragging: false };
-function chapterAt(y) {
-  const secs = $('#r-content').querySelectorAll('section.chap');
-  let found = null;
-  for (const s of secs) { if (s.offsetTop <= y) found = s; else break; }
-  return found || secs[0] || $('#r-content');
-}
-function scrubBounds(sec) {
-  const top = sec.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop;
-  const end = Math.min(top + sec.offsetHeight - scroller.clientHeight * 0.5, scroller.scrollHeight - scroller.clientHeight);
-  return { top, range: Math.max(1, end - top) };
-}
-function scrubDraw() {
-  const track = scrub.el.clientHeight;
-  const thumb = scrub.el.firstElementChild;
-  const h = Math.max(36, Math.min(track, track * scroller.clientHeight / (scrub.range + scroller.clientHeight)));
-  const f = Math.min(1, Math.max(0, (scroller.scrollTop - scrub.top) / scrub.range));
-  thumb.style.height = h + 'px';
-  thumb.style.top = (f * (track - h)) + 'px';
-}
-function scrubUpdate() {
-  if (!current || current.kind !== 'text' || scrub.dragging) return;
-  scrub.sec = chapterAt(scroller.scrollTop + scroller.clientHeight * 0.5);
-  Object.assign(scrub, scrubBounds(scrub.sec));
-  scrubDraw();
-  scrub.el.classList.add('show');
-  clearTimeout(scrub.hideT);
-  scrub.hideT = setTimeout(() => scrub.el.classList.remove('show'), 1500);
-}
-scroller.addEventListener('scroll', () => requestAnimationFrame(scrubUpdate), { passive: true });
-function scrubTo(clientY) {
-  const r = scrub.el.getBoundingClientRect();
-  const h = scrub.el.firstElementChild.offsetHeight;
-  const f = Math.min(1, Math.max(0, (clientY - r.top - h / 2) / Math.max(1, r.height - h)));
-  scroller.scrollTop = scrub.top + f * scrub.range;
-  scrubDraw();
-}
-scrub.el.addEventListener('pointerdown', e => {
-  e.preventDefault(); e.stopPropagation();
-  scrub.dragging = true; scrub.el.classList.add('drag');
-  scrub.el.setPointerCapture(e.pointerId);
-  clearTimeout(scrub.hideT);
-  scrubTo(e.clientY);
-});
-scrub.el.addEventListener('pointermove', e => { if (scrub.dragging) { e.preventDefault(); scrubTo(e.clientY); } });
-const scrubEnd = () => {
-  if (!scrub.dragging) return;
-  scrub.dragging = false; scrub.el.classList.remove('drag');
-  scrub.hideT = setTimeout(() => scrub.el.classList.remove('show'), 1500);
-};
-scrub.el.addEventListener('pointerup', scrubEnd);
-scrub.el.addEventListener('pointercancel', scrubEnd);
-scrub.el.addEventListener('click', e => e.stopPropagation());
-
 // Close the note only on a real scroll: iOS nudges the page a few px when a link is tapped.
 let noteShownAt = 0;
 scroller.addEventListener('scroll', () => {
@@ -691,7 +665,8 @@ function buildToc() {
     li.className = 'l' + Math.min(2, t.level);
     const b = document.createElement('button');
     b.textContent = t.label; b.dataset.i = i;
-    if (t.el.closest('section.chap.done')) b.classList.add('done');
+    const li2 = current.chs.indexOf(t);
+    if (li2 >= 0 && current.meta.done.includes(li2)) b.classList.add('done');
     li.appendChild(b); ol.appendChild(li);
   });
 }
@@ -1092,3 +1067,4 @@ $('[data-action=dismiss-install]').addEventListener('click', () => {
 
 applyReaderSettings();
 refreshLibrary();
+globalThis.__shelfCurrent = () => current; // for automated tests
