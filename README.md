@@ -10,7 +10,7 @@ that branch, bump `VERSION` in `sw.js`, push.
 
 ## Features
 - **EPUB / DOCX / TXT → one continuous scroll** (MEB-style), whole book in one flow, no page breaks
-- Font size (A−/A+, slider, or pinch on the text), line spacing, margins, font (Sans / Serif / Thai looped / Mono)
+- Font size (A−/A+ or slider in Aa; pinch on the text does nothing, so you never lose your place), line spacing, margins, font (Sans / Serif / Thai looped / Mono)
 - Themes: Light, Sepia, Green, Dark, Black, plus a screen-dimming "Light" slider
 - Tap the middle to show/hide controls; tap the left/right side to scroll a screen up/down (can be turned off)
 - Remembers your exact position per book, and keeps your place when you change font size or rotate
@@ -41,7 +41,7 @@ python -m http.server 8000      # then open http://localhost:8000
 3. Add file → pick from the Files app (iCloud Drive, Downloads, On My iPhone…). To get a file from LINE/Mail, first "Save to Files".
 4. "Save a copy" opens the iOS share sheet (Save to Files, Books, AirDrop).
 
-iPhone-specific handling: PNG Home Screen icons, pinch on text = font size (Safari page zoom blocked while reading),
+iPhone-specific handling: PNG Home Screen icons, pinch on text disabled (no font change, Safari page zoom blocked while reading),
 no double-tap zoom, Thai fonts use iOS's Sukhumvit Set (sans) / Thonburi (looped), file picker unrestricted
 (iOS greys out .epub for some type filters). Not possible on iOS web apps: "Open in Shelf" from other apps.
 

@@ -6,7 +6,7 @@ const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
 
 /* ================= settings ================= */
-const APP_VERSION = 'v18';
+const APP_VERSION = 'v19';
 const DEFAULTS = { size: 19, line: 1.7, margin: 6, font: 'sans', theme: 'light', align: 'start', dim: 0, tap: 'off', indent: 'small' };
 const settings = { ...DEFAULTS, ...JSON.parse(localStorage.getItem('reader-settings') || '{}') };
 // one-time: side-tap scrolling used to default to on; it caused accidental jumps while reading
@@ -714,20 +714,9 @@ for (const [grp, key] of [['#s-font', 'font'], ['#s-theme', 'theme'], ['#s-align
   $(grp).addEventListener('click', e => { const c = e.target.closest('.chip'); if (c) changeSetting(key, c.dataset.v); });
 }
 
-// pinch on the text = font size (like MEB)
+// Pinch does nothing on the text: no font resizing (it threw readers far from their place) and no Safari page zoom.
+// Text size is changed in Aa only.
 for (const ev of ['gesturestart', 'gesturechange']) document.addEventListener(ev, e => { if (current) e.preventDefault(); }, { passive: false });
-{
-  let d0 = 0, s0 = 0;
-  const dist = t => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
-  scroller.addEventListener('touchstart', e => { if (e.touches.length === 2) { d0 = dist(e.touches); s0 = settings.size; } }, { passive: true });
-  scroller.addEventListener('touchmove', e => {
-    if (e.touches.length !== 2 || !d0) return;
-    e.preventDefault();
-    const next = Math.round(s0 * dist(e.touches) / d0);
-    if (next !== settings.size) changeSetting('size', next);
-  }, { passive: false });
-  scroller.addEventListener('touchend', e => { if (e.touches.length < 2) d0 = 0; });
-}
 
 /* ================= read aloud ================= */
 // Uses the phone's own voices (iOS ships a Thai voice), so it works offline. Reads block by block,
