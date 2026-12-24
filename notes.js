@@ -202,7 +202,7 @@ export function handleTap(e) {
   showPop(n);
   return true;
 }
-const kindLabel = n => n.kind === 'edit' ? '✎ Suggested edit' : n.comment ? '💬 Comment' : '🖍 Highlight';
+const kindLabel = n => n.kind === 'edit' ? 'Suggested edit' : n.comment ? 'Comment' : 'Highlight';
 function showPop(n) {
   const p = $('#anno-pop');
   p.dataset.id = n.id;

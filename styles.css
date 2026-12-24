@@ -344,6 +344,29 @@ body[data-theme="light"] #pdfview, body[data-theme="sepia"] #pdfview, body[data-
 .notes-actions .row2 { display: flex; gap: 8px; } .notes-actions .row2 .btn { flex: 1; }
 .share-ready { position: fixed; left: 12px; right: 12px; bottom: calc(var(--safe-bottom) + 20px); z-index: 95; display: flex; gap: 8px; justify-content: center; }
 .share-ready .btn.primary { max-width: 80vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; box-shadow: 0 8px 24px rgba(0,0,0,.3); }
+/* ---------- one chapter at a time ---------- */
+.r-content .pg-off { display: none !important; }
+.r-content.paged .chap + .chap { margin-top: 0; padding-top: 0; }
+.r-content.paged .chap + .chap::before { display: none; }
+.pg-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 2em; margin-bottom: 9vh; font-size: 13px; line-height: 1.4; }
+.pg-head .pg-prev { border: 0; background: none; color: var(--muted) !important; padding: 6px 0; font-size: 13px; max-width: 70%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
+.pg-head .pg-num { margin-left: auto; color: var(--muted) !important; font-variant-numeric: tabular-nums; letter-spacing: .04em; }
+.r-content.paged section.chap > [data-head]:first-child, .r-content.paged section.chap > :is(h1, h2):first-child { margin-bottom: 1.6em; }
+.pg-end { min-height: 62vh; display: flex; flex-direction: column; align-items: center; padding-top: 3.5em; text-align: center; font-size: 15px; line-height: 1.5; text-indent: 0; }
+.pg-end .pg-rule { width: 64px; height: 3px; border-radius: 2px; background-color: var(--line) !important; margin-bottom: 1.4em; }
+.pg-end .pg-done { color: var(--muted) !important; font-weight: 600; }
+.pg-end .pg-done.yes { color: var(--win) !important; background-color: color-mix(in srgb, var(--win) 14%, transparent) !important; padding: .35em 1em; border-radius: 999px; }
+.pg-end .pg-next {
+  margin-top: 2.2em; width: min(100%, 420px); border: 1px solid var(--line); background-color: var(--panel) !important; color: var(--fg) !important;
+  border-radius: 16px; padding: 16px 18px; display: flex; flex-direction: column; gap: 3px; text-align: left; box-shadow: 0 4px 14px rgba(0,0,0,.08);
+}
+.pg-end .pg-next small { color: var(--accent) !important; font-weight: 700; font-size: 12.5px; letter-spacing: .03em; }
+.pg-end .pg-next span { font-size: 17px; font-weight: 700; }
+.pg-end .pg-pull { margin-top: 1.4em; color: var(--muted) !important; font-size: 13px; transition: color .15s, transform .15s; }
+.pg-end .pg-pull.ready { color: var(--accent) !important; font-weight: 700; transform: scale(1.06); }
+.pg-end .pg-last { margin-top: 1.6em; color: var(--muted) !important; }
+.r-content .pg-title { text-align: center; font-size: 1.45em; font-weight: 700; line-height: 1.4; margin: 0 0 1.8em !important; text-indent: 0 !important; }
+.r-content .pg-title::after { content: ''; display: block; width: 44px; height: 2px; margin: .7em auto 0; background-color: var(--accent) !important; border-radius: 2px; opacity: .7; }
 /* ---------- misc ---------- */
 .toast {
   position: fixed; left: 50%; bottom: calc(var(--safe-bottom) + 70px); transform: translateX(-50%); z-index: 90;
