@@ -1,12 +1,13 @@
 import { db } from './db.js';
 import { detectType, baseName, readMeta, loadBook } from './formats.js';
 import { PdfViewer, pdfThumbnail } from './pdfview.js';
+import { initNotes, renderAll as renderNotes, handleTap as noteTap, openNotesPanel, updateCount as updateNoteCount } from './notes.js';
 
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
 
 /* ================= settings ================= */
-const APP_VERSION = 'v19';
+const APP_VERSION = 'v20';
 const DEFAULTS = { size: 19, line: 1.7, margin: 6, font: 'sans', theme: 'light', align: 'start', dim: 0, tap: 'off', indent: 'small' };
 const settings = { ...DEFAULTS, ...JSON.parse(localStorage.getItem('reader-settings') || '{}') };
 // one-time: side-tap scrolling used to default to on; it caused accidental jumps while reading
@@ -159,13 +160,30 @@ function showMenu(id, anchor) {
 
 async function saveCopy(m) {
   const blob = await db.getFile(m.id);
-  const name = m.fileName || `${m.title}.${m.type}`;
+  return shareBlob(blob, m.fileName || `${m.title}.${m.type}`, m.title);
+}
+function offerShare(file, title) {
+  const b = $('#share-ready');
+  b.querySelector('span').textContent = file.name;
+  b.hidden = false;
+  b.onclick = async e => {
+    if (e.target.closest('[data-x]')) { b.hidden = true; return; }
+    try { await navigator.share({ files: [file], title }); } catch {}
+    b.hidden = true;
+  };
+}
+async function shareBlob(blob, name, title = name) {
+  const m = { title };
   // iPhone: the share sheet offers "Save to Files", Books, AirDrop…
   if (navigator.canShare) {
     const file = new File([blob], name, { type: blob.type || 'application/octet-stream' });
     if (navigator.canShare({ files: [file] })) {
       try { await navigator.share({ files: [file], title: m.title }); return; }
-      catch (err) { if (err.name === 'AbortError') return; }
+      catch (err) {
+        if (err.name === 'AbortError') return;
+        // iOS only opens the share sheet straight from a tap; after a slow export, ask for one more tap
+        if (err.name === 'NotAllowedError') { offerShare(file, m.title); return; }
+      }
     }
   }
   const url = URL.createObjectURL(blob);
@@ -274,7 +292,7 @@ function showView(name) {
 async function closeItem(fromPop = false) {
   if (!current) return;
   const c = current;
-  if (c.kind === 'text') { ttsStop(); $('#jump-back').hidden = true; $('#note-pop').hidden = true; backAnchor = null; savePosition(true); c.book.dispose(); $('#r-content').textContent = ''; closePanels(); }
+  if (c.kind === 'text') { ['#sel-bar', '#anno-pop', '#anno-edit'].forEach(s => { $(s).hidden = true; }); ttsStop(); $('#jump-back').hidden = true; $('#note-pop').hidden = true; backAnchor = null; savePosition(true); c.book.dispose(); $('#r-content').textContent = ''; closePanels(); }
   if (c.kind === 'pdf') { savePdf(true); c.viewer.close(); }
   current = null;
   showView('library');
@@ -336,8 +354,10 @@ async function openText(meta, blob) {
 
   splitChapters(tocTargets);
 
-  current = { kind: 'text', meta, book, blocks, toc: tocTargets, pairs: null };
+  current = { kind: 'text', meta, book, blocks, toc: tocTargets, pairs: null, blob };
   setupChapters();
+  renderNotes();
+  updateNoteCount();
   $('#r-title').textContent = meta.title;
   buildToc();
   applyReaderSettings();
@@ -554,6 +574,7 @@ scroller.addEventListener('click', e => {
     }
     return; // external links behave normally (open new tab)
   }
+  if (noteTap(e)) return;
   if (!window.getSelection().isCollapsed) return;
   const x = e.clientX / window.innerWidth;
   const r = $('#reader');
@@ -625,7 +646,8 @@ scroller.addEventListener('scroll', () => {
 
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape') {
-    if (!$('#toc-panel').hidden || !$('#settings-panel').hidden) closePanels();
+    if (!$('#anno-edit').hidden) { $('#anno-edit').hidden = true; return; }
+    if (!$('#toc-panel').hidden || !$('#settings-panel').hidden || !$('#notes-panel').hidden) closePanels();
     else if (current) closeItem();
     return;
   }
@@ -640,6 +662,7 @@ document.addEventListener('keydown', e => {
 function closePanels() {
   $('#toc-panel').hidden = true;
   $('#settings-panel').hidden = true;
+  $('#notes-panel').hidden = true;
   $$('.scrim').forEach(s => s.remove());
 }
 function openPanel(sel) {
@@ -693,6 +716,7 @@ $('#reader').addEventListener('click', e => {
   }
   if (act === 'settings') { fillVoicePicker(); openPanel('#settings-panel'); }
   if (act === 'listen') { if (tts.on) ttsStop(); else ttsStart(); }
+  if (act === 'notes') { if (!$('#notes-panel').hidden) closePanels(); else openNotesPanel(); }
 });
 
 /* ---------- display settings ---------- */
@@ -1057,3 +1081,12 @@ $('[data-action=dismiss-install]').addEventListener('click', () => {
 applyReaderSettings();
 refreshLibrary();
 globalThis.__shelfCurrent = () => current; // for automated tests
+
+initNotes({
+  BLOCK_SEL, scroller, content, settings, saveSettings, toast, busy, openPanel, closePanels,
+  cur: () => current,
+  save: () => { if (current) db.putMeta(current.meta); },
+  share: (blob, name) => shareBlob(blob, name),
+  chapterOf: el => { const i = chAt(blockTop(el) + 1); return i >= 0 ? current.chs[i].label : ''; },
+  jumpToEl: el => { backAnchor = getAnchor(); scroller.scrollTop = blockTop(el) - scroller.clientHeight * 0.3; $('#jump-back').hidden = false; savePosition(); },
+});

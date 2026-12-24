@@ -8,6 +8,16 @@ blocks every network request outside its own origin, so no ads, analytics or tra
 `aircopkrub/shelf` repo (formerly `twittertest`; its old files remain on `master`). To update: copy this folder onto
 that branch, bump `VERSION` in `sw.js`, push.
 
+## Review notes (Lily House editors)
+
+- Select text → highlight (4 colours), 💬 comment, or ✎ suggest an edit. Tap a note in the text to see / change / delete it.
+- 🖍 button: all notes for the book, filter by type or colour, tap to jump.
+- **Send back as Word**: for a .docx, the original file comes back with real Word comments, Word highlights and
+  Track Changes (accept/reject in Word); formatting is kept. EPUB/.txt books export to a new Word file.
+  Thai rules applied (U+200B between Thai words, th-TH tags, compatibilityMode 15; new files TH SarabunPSK 16 + thaiDistribute).
+- **Highlights → Word / Copy highlights**: highlighted passages with chapter names, for marketing material.
+- Notes live on the device with the book (IndexedDB). Code: notes.js (UI, anchors), docxout.js (Word output).
+
 ## Features
 - **EPUB / DOCX / TXT → one continuous scroll** (MEB-style), whole book in one flow, no page breaks
 - Font size (A−/A+ or slider in Aa; pinch on the text does nothing, so you never lose your place), line spacing, margins, font (Sans / Serif / Thai looped / Mono)

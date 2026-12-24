@@ -86,6 +86,7 @@
     <button class="icon-btn" data-action="close" aria-label="Back">‹</button>
     <div class="bar-title" id="r-title"></div>
     <button class="icon-btn listen-btn" data-action="listen" aria-label="Read aloud">▶︎</button>
+    <button class="icon-btn notes-btn" data-action="notes" aria-label="Notes">🖍<span id="notes-count" class="count" hidden></span></button>
     <button class="icon-btn" data-action="toc" aria-label="Contents">☰</button>
     <button class="icon-btn" data-action="settings" aria-label="Display settings">Aa</button>
   </header>
@@ -104,6 +105,65 @@
     <div class="panel-head"><b>Contents</b><button class="icon-btn" data-action="toc" aria-label="Close">✕</button></div>
     <ol id="toc-list" class="toc-list"></ol>
   </aside>
+
+  <aside id="notes-panel" class="panel side" hidden>
+    <div class="panel-head"><b>Notes</b><button class="icon-btn" data-action="notes" aria-label="Close">✕</button></div>
+    <button class="notes-who" type="button"></button>
+    <div class="chips notes-filter">
+      <button class="chip" data-filter="all">All</button>
+      <button class="chip" data-filter="hl">🖍 Highlights</button>
+      <button class="chip" data-filter="comment">💬 Comments</button>
+      <button class="chip" data-filter="edit">✎ Edits</button>
+      <button class="chip dot c-yellow" data-filter="yellow" aria-label="Yellow"></button>
+      <button class="chip dot c-green" data-filter="green" aria-label="Green"></button>
+      <button class="chip dot c-pink" data-filter="pink" aria-label="Pink"></button>
+      <button class="chip dot c-blue" data-filter="blue" aria-label="Blue"></button>
+    </div>
+    <ol class="notes-list"></ol>
+    <div class="notes-actions">
+      <button class="btn primary" data-nact="word">⇪ Send back as Word</button>
+      <div class="row2">
+        <button class="btn" data-nact="hl-word">Highlights → Word</button>
+        <button class="btn" data-nact="hl-copy">Copy highlights</button>
+      </div>
+    </div>
+  </aside>
+
+  <div id="sel-bar" class="sel-bar" hidden>
+    <button class="sb-dot c-yellow" data-color="yellow" aria-label="Highlight yellow"></button>
+    <button class="sb-dot c-green" data-color="green" aria-label="Highlight green"></button>
+    <button class="sb-dot c-pink" data-color="pink" aria-label="Highlight pink"></button>
+    <button class="sb-dot c-blue" data-color="blue" aria-label="Highlight blue"></button>
+    <button class="sb-btn" data-act="comment">💬 Comment</button>
+    <button class="sb-btn" data-act="edit">✎ Edit</button>
+  </div>
+
+  <div id="anno-pop" class="anno-pop" hidden>
+    <div class="ap-head"><b class="ap-kind"></b><span class="ap-meta"></span></div>
+    <div class="ap-quote"></div>
+    <div class="ap-body"></div>
+    <div class="ap-actions">
+      <button class="sb-dot c-yellow" data-color="yellow" aria-label="Yellow"></button>
+      <button class="sb-dot c-green" data-color="green" aria-label="Green"></button>
+      <button class="sb-dot c-pink" data-color="pink" aria-label="Pink"></button>
+      <button class="sb-dot c-blue" data-color="blue" aria-label="Blue"></button>
+      <span class="sp"></span>
+      <button class="btn small" data-act="edit">Edit</button>
+      <button class="btn small danger" data-act="delete">Delete</button>
+      <button class="btn small" data-act="close">Close</button>
+    </div>
+  </div>
+
+  <div id="anno-edit" class="anno-edit" hidden>
+    <div class="ae-card">
+      <b class="ae-title"></b>
+      <div class="ae-quote"></div>
+      <label class="ae-repl-row" hidden>Replace with<textarea id="ae-repl" rows="3"></textarea></label>
+      <textarea id="ae-comment" rows="3"></textarea>
+      <label class="ae-name-row">Your name (shown in Word)<input id="ae-name" type="text" autocomplete="name"></label>
+      <div class="ae-actions"><button class="btn" data-act="cancel">Cancel</button><button class="btn primary" data-act="save">Save</button></div>
+    </div>
+  </div>
 
   <aside id="settings-panel" class="panel sheet" hidden>
     <div class="set-row">
@@ -195,6 +255,7 @@
 </section>
 
 <div id="toast" class="toast" hidden></div>
+<div id="share-ready" class="share-ready" hidden><button class="btn primary" type="button">⇪ Share <span></span></button><button class="btn" type="button" data-x>✕</button></div>
 <div id="busy" class="busy" hidden><div class="spinner"></div><span id="busy-text">Opening…</span></div>
 
 <script src="vendor/jszip.min.js"></script>

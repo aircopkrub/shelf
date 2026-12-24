@@ -1,8 +1,8 @@
 // Offline cache: app shell is precached; everything else same-origin is cached on first use.
 // Bump VERSION whenever app files change.
-const VERSION = 'shelf-v19';
+const VERSION = 'shelf-v20';
 const CORE = [
-  './', 'index.html', 'styles.css', 'app.js', 'db.js', 'formats.js', 'pdfview.js',
+  './', 'index.html', 'styles.css', 'app.js', 'db.js', 'formats.js', 'pdfview.js', 'notes.js', 'docxout.js',
   'manifest.webmanifest', 'icon.svg', 'icon-180.png', 'icon-192.png', 'icon-512.png',
   'vendor/jszip.min.js', 'vendor/mammoth.browser.min.js',
   'vendor/pdfjs/pdf.min.mjs', 'vendor/pdfjs/pdf.worker.min.mjs',
