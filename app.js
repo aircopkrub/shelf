@@ -7,7 +7,7 @@ const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
 
 /* ================= settings ================= */
-const APP_VERSION = 'v21';
+const APP_VERSION = 'v22';
 const DEFAULTS = { size: 19, line: 1.7, margin: 6, font: 'sans', theme: 'light', align: 'start', dim: 0, tap: 'off', indent: 'small' };
 const settings = { ...DEFAULTS, ...JSON.parse(localStorage.getItem('reader-settings') || '{}') };
 // one-time: side-tap scrolling used to default to on; it caused accidental jumps while reading
@@ -430,12 +430,10 @@ let saveTimer;
 // With 2+ chapters the book is read one chapter at a time, like MEB / Fictionlog: the chapter ends on an
 // end screen ("Next chapter" or pull up), and the next one opens fresh at the top. Only the current
 // chapter is laid out, so the slider, scroll and % inside a chapter are about that chapter.
-const unitOf = el => {
-  if (el.matches?.('section.chap')) return el.firstElementChild || el;
-  let u = el;
-  while (u && u.parentElement && !u.parentElement.matches('section.chap')) u = u.parentElement;
-  return u && u.parentElement ? u : null;
-};
+// a "unit" is the smallest top-level piece that holds no other chapter's start; wrappers holding several
+// chapter starts (one <div> around a whole EPUB file, say) are split into their children
+let unitSet = new Set();
+const unitOf = el => { let u = el; while (u && !unitSet.has(u)) u = u.parentElement; return u; };
 function setupChapters() {
   const t = current.toc;
   const leaves = t.filter((e, i) => !(t[i + 1] && t[i + 1].level > e.level));
@@ -447,6 +445,8 @@ function setupChapters() {
   m.chapters = leaves.length;
   m.done = (m.done || []).filter(i => i < leaves.length);
   // first block of each chapter (chapter of any block = last chapter starting at or before it)
+  const firstBlockOf = el => { const i = blocks.findIndex(b => b === el || el.contains(b) || (el.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)); return i < 0 ? blocks.length - 1 : i; };
+  current.tocBlock = t.map(e => firstBlockOf(e.el));
   current.chsBlock = leaves.map(c => {
     const i = blocks.findIndex(b => b === c.el || c.el.contains(b) || (c.el.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING));
     return i < 0 ? blocks.length - 1 : i;
@@ -455,15 +455,28 @@ function setupChapters() {
 
   // pages = runs of top-level pieces (children of each section) from one chapter start to the next
   const secs = [...content.querySelectorAll('section.chap')];
-  const units = secs.flatMap(sec => [...sec.children]);
+  const starts = t.map(e => { let x = e.el; while (x.matches('section.chap') && x.firstElementChild) x = x.firstElementChild; return x; });
+  const units = [];
+  const split = node => { for (const ch of node.children) { if (starts.some(st => st !== ch && ch.contains(st))) split(ch); else units.push(ch); } };
+  secs.forEach(split);
+  unitSet = new Set(units);
   const uIndex = new Map(units.map((u, i) => [u, i]));
+  current.unitSec = units.map(u => u.closest('section.chap'));
+  // every contents entry starts a page (a chapter with sub-parts starts at its own title, not at its
+  // first sub-part); entries that start in the same place share a page
   const pages = [];
-  current.chPage = leaves.map((c, i) => {
-    const u = uIndex.get(unitOf(c.el)) ?? 0;
-    if (pages.length && u <= pages[pages.length - 1].u0) { pages[pages.length - 1].chs.push(i); return pages.length - 1; }
-    pages.push({ u0: pages.length ? u : 0, chs: [i] });
+  // In an EPUB, a sub-part inside the same file as its chapter (บทที่ 3 › ส่วนที่สอง) stays on the chapter's page.
+  const epub = /epub/i.test(m.type || '');
+  const entryPage = t.map((e, j) => {
+    const parent = e.level > 0 ? t.slice(0, j).reverse().find(x => x.level < e.level) : null;
+    if (epub && parent && parent.el.closest('section.chap') === e.el.closest('section.chap') && pages.length) return pages.length - 1;
+    const u = uIndex.get(unitOf(starts[j])) ?? 0;
+    if (pages.length && u <= pages[pages.length - 1].u0) return pages.length - 1;
+    pages.push({ u0: pages.length ? u : 0, chs: [], label: e.label });
     return pages.length - 1;
   });
+  current.entryPage = entryPage;
+  current.chPage = leaves.map((c, i) => { const k = entryPage[t.indexOf(c)]; pages[k].chs.push(i); return k; });
   if (pages.length < 2) return;
   const unitPage = new Int32Array(units.length);
   pages.forEach((pg, k) => { const end = pages[k + 1]?.u0 ?? units.length; for (let u = pg.u0; u < end; u++) unitPage[u] = k; });
@@ -475,9 +488,8 @@ function setupChapters() {
     pg.chars = 0;
     const end = pages[k + 1]?.u0 ?? units.length;
     for (let u = pg.u0; u < end; u++) pg.chars += units[u].textContent.length;
-    pg.label = leaves[pg.chs[0]].label;
     // the chapter's title opens the page, centred like a book's chapter opener
-    const t0 = leaves[pg.chs[0]].el;
+    const t0 = t[entryPage.indexOf(k)].el;
     const title = t0.matches('h1,h2,h3,[data-head]') ? t0 : t0.querySelector('h1,h2,h3,[data-head]');
     if (title && title.textContent.trim().length <= 120) title.classList.add('pg-title');
   });
@@ -496,6 +508,7 @@ function pageOfEl(el) {
   if (!paged()) return -1;
   const bi = current.blocks.indexOf(el);
   if (bi >= 0) return current.blockPage[bi];
+  while (el.matches('section.chap') && el.firstElementChild) el = el.firstElementChild;
   const u = unitOf(el); const i = u ? current.units.indexOf(u) : -1;
   return i >= 0 ? current.unitPage[i] : current.pages.length - 1;
 }
@@ -503,7 +516,8 @@ function showPage(k) {
   if (!paged() || current.page === k) return;
   current.page = k;
   current.units.forEach((u, i) => u.classList.toggle('pg-off', current.unitPage[i] !== k));
-  current.secs.forEach(sec => sec.classList.toggle('pg-off', ![...sec.children].some(u => !u.classList.contains('pg-off'))));
+  const on = new Set(current.units.filter((u, i) => current.unitPage[i] === k).map((u, i) => current.unitSec[current.units.indexOf(u)]));
+  current.secs.forEach(sec => sec.classList.toggle('pg-off', !on.has(sec)));
   content.querySelector(':scope > .end-mark').classList.toggle('pg-off', k !== current.pages.length - 1);
   drawPageChrome();
 }
@@ -592,6 +606,12 @@ function chapterOfBlock(bi) {
   for (let i = 0; i < cb.length; i++) { if (cb[i] <= bi) idx = i; else break; }
   return idx;
 }
+function tocOfBlock(bi) {
+  const tb = current.tocBlock || [];
+  let idx = -1;
+  for (let i = 0; i < tb.length; i++) { if (tb[i] <= bi) idx = i; else break; }
+  return idx;
+}
 function chAt(y) { return current.chs?.length ? chapterOfBlock(blockAtY(y)) : -1; }
 function chStart(i) { return paged() ? 0 : blockTop(current.chs[i].el) - 8; }
 function chEnd(i) {
@@ -658,7 +678,7 @@ function savePosition(now = false) {
 function currentChapter() {
   const t = current.toc;
   if (!t.length) return -1;
-  if (paged() && current.page >= 0) { const i = chAt(scroller.scrollTop + scroller.clientHeight * 0.5); return i >= 0 ? t.indexOf(current.chs[i]) : -1; }
+  if (paged() && current.page >= 0) return tocOfBlock(blockAtY(scroller.scrollTop + scroller.clientHeight * 0.5));
   const y = scroller.scrollTop + scroller.clientHeight * 0.5; // chapter of the line in the middle of the screen
   let idx = -1;
   for (let i = 0; i < t.length; i++) { if (blockTop(t[i].el) <= y) idx = i; else break; }
@@ -852,7 +872,7 @@ $('#toc-list').addEventListener('click', e => {
   const b = e.target.closest('button[data-i]');
   if (!b) return;
   const t = current.toc[+b.dataset.i];
-  if (paged()) { const k = pageOfEl(t.el); goPage(k, 'top', false); if (current.pages[k].chs[0] !== current.chs.indexOf(t)) scroller.scrollTop = blockTop(t.el) - 8; }
+  if (paged()) { const k = current.entryPage[+b.dataset.i]; goPage(k, 'top', false); if (current.entryPage.indexOf(k) !== +b.dataset.i) scroller.scrollTop = blockTop(t.el) - 8; }
   else scroller.scrollTop = blockTop(t.el) - 8;
   closePanels();
   $('#reader').classList.add('immersive');
@@ -1245,6 +1265,6 @@ initNotes({
   cur: () => current,
   save: () => { if (current) db.putMeta(current.meta); },
   share: (blob, name) => shareBlob(blob, name),
-  chapterOf: el => { const i = chapterOfBlock(current.blocks.indexOf(el)); return i >= 0 ? current.chs[i].label : ''; },
+  chapterOf: el => { const i = tocOfBlock(current.blocks.indexOf(el)); return i >= 0 ? current.toc[i].label : ''; },
   jumpToEl: el => { backAnchor = getAnchor(); revealEl(el); scroller.scrollTop = blockTop(el) - scroller.clientHeight * 0.3; $('#jump-back').hidden = false; savePosition(); },
 });
