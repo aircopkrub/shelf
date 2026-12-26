@@ -7,7 +7,7 @@ const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
 
 /* ================= settings ================= */
-const APP_VERSION = 'v22';
+const APP_VERSION = 'v23';
 const DEFAULTS = { size: 19, line: 1.7, margin: 6, font: 'sans', theme: 'light', align: 'start', dim: 0, tap: 'off', indent: 'small' };
 const settings = { ...DEFAULTS, ...JSON.parse(localStorage.getItem('reader-settings') || '{}') };
 // one-time: side-tap scrolling used to default to on; it caused accidental jumps while reading
@@ -546,11 +546,27 @@ function drawPageChrome() {
     mk('div', 'pg-last', 'End of the book');
   }
 }
+let pageLock = 0;
 function goPage(k, where = 'top', animate = true) {
   if (!paged() || k < 0 || k >= current.pages.length) return;
+  if (animate && Date.now() - pageLock < 600) return; // one chapter per gesture (iOS can deliver a tap + a pull)
+  pageLock = Date.now();
   const dir = k > current.page ? 1 : -1;
   showPage(k);
-  scroller.scrollTop = where === 'end' ? scroller.scrollHeight : 0;
+  const target = () => where === 'end' ? scroller.scrollHeight - scroller.clientHeight : 0;
+  // iOS keeps the old chapter's momentum / end bounce going and would carry the new chapter to its end:
+  // stop scrolling briefly and hold the position until the bounce is over
+  scroller.scrollTop = target();
+  if (animate) {
+  scroller.style.overflowY = 'hidden';
+  const t0 = performance.now();
+  const hold = () => {
+    if (Math.abs(scroller.scrollTop - target()) > 2) scroller.scrollTop = target();
+    if (performance.now() - t0 < 450) requestAnimationFrame(hold);
+    else { scroller.style.overflowY = ''; scroller.scrollTop = target(); }
+  };
+  requestAnimationFrame(hold);
+  }
   if (animate) content.animate([{ opacity: 0, transform: `translateY(${dir * 46}px)` }, { opacity: 1, transform: 'none' }], { duration: 280, easing: 'cubic-bezier(.2,.7,.3,1)' });
   current.chapIn = { k, since: Date.now() };
   updateProgressUI();
@@ -571,8 +587,9 @@ content.addEventListener('click', e => {
   scroller.addEventListener('touchstart', e => {
     if (!paged() || e.touches.length !== 1) return;
     y0 = e.touches[0].clientY; pull = 0;
-    atEnd = scroller.scrollTop >= scroller.scrollHeight - scroller.clientHeight - 4;
-    atTop = scroller.scrollTop <= 2;
+    // a pull only counts once the end screen has been reached and the page has settled
+    atEnd = Date.now() - pageLock > 900 && scroller.scrollTop >= scroller.scrollHeight - scroller.clientHeight - 4;
+    atTop = Date.now() - pageLock > 900 && scroller.scrollTop <= 2;
   }, { passive: true });
   scroller.addEventListener('touchmove', e => {
     if (!paged() || e.touches.length !== 1) return;
