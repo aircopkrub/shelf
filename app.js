@@ -7,7 +7,7 @@ const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
 
 /* ================= settings ================= */
-const APP_VERSION = 'v23';
+const APP_VERSION = 'v24';
 const DEFAULTS = { size: 19, line: 1.7, margin: 6, font: 'sans', theme: 'light', align: 'start', dim: 0, tap: 'off', indent: 'small' };
 const settings = { ...DEFAULTS, ...JSON.parse(localStorage.getItem('reader-settings') || '{}') };
 // one-time: side-tap scrolling used to default to on; it caused accidental jumps while reading
@@ -553,17 +553,18 @@ function goPage(k, where = 'top', animate = true) {
   pageLock = Date.now();
   const dir = k > current.page ? 1 : -1;
   showPage(k);
-  const target = () => where === 'end' ? scroller.scrollHeight - scroller.clientHeight : 0;
+  // 'end' = the chapter's last lines on screen, with the end-of-chapter rule just below them
+  const target = () => where === 'end' ? Math.max(0, Math.min(scroller.scrollHeight - scroller.clientHeight, $('#pg-end').offsetTop - scroller.clientHeight + 140)) : 0;
   // iOS keeps the old chapter's momentum / end bounce going and would carry the new chapter to its end:
   // stop scrolling briefly and hold the position until the bounce is over
   scroller.scrollTop = target();
   if (animate) {
-  scroller.style.overflowY = 'hidden';
+  // (no overflow:hidden here: on iOS that resets the scroll position to the top)
   const t0 = performance.now();
   const hold = () => {
     if (Math.abs(scroller.scrollTop - target()) > 2) scroller.scrollTop = target();
     if (performance.now() - t0 < 450) requestAnimationFrame(hold);
-    else { scroller.style.overflowY = ''; scroller.scrollTop = target(); }
+    else scroller.scrollTop = target();
   };
   requestAnimationFrame(hold);
   }
