@@ -1,0 +1,4 @@
+// The app's id. ".dev" keeps the final id free for the paid Apple account.
+BAO_ID = com.aircopkrub.bookbao.dev
+MARKETING_VERSION = 0.1
+CURRENT_PROJECT_VERSION = 1

@@ -1,0 +1,33 @@
+// !$*UTF8*$!
+{ archiveVersion = 1; classes = {}; objectVersion = 77; objects = {
+471A5FFBA9D9D98870840E6D = {isa = PBXBuildFile; fileRef = 2567A5EC9705EB7AC2C98403; };
+593616DE15330C0FB2D55E55 = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Base.xcconfig; sourceTree = "<group>"; };
+707A1B8AA6F495C9BF6658C2 = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+2567A5EC9705EB7AC2C98403 = {isa = PBXFileReference; lastKnownFileType = folder; path = Web; sourceTree = "<group>"; };
+D6E4A9B6646C62FC48BAA6DD = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Bookbao.app; sourceTree = BUILT_PRODUCTS_DIR; };
+D2A57DC1D883FD21FB995169 = {isa = PBXFileSystemSynchronizedRootGroup; path = App; sourceTree = "<group>"; };
+011134986548F3458AA3E7E2 = {isa = PBXGroup; children = (593616DE15330C0FB2D55E55, 707A1B8AA6F495C9BF6658C2); path = Config; sourceTree = "<group>"; };
+F82C06BF29B68F0EB5A72E1D = {isa = PBXGroup; children = (D6E4A9B6646C62FC48BAA6DD); name = Products; sourceTree = "<group>"; };
+FAD58DE7366495DB4650CFEF = {isa = PBXGroup; children = (D2A57DC1D883FD21FB995169, 2567A5EC9705EB7AC2C98403, 011134986548F3458AA3E7E2, F82C06BF29B68F0EB5A72E1D); sourceTree = "<group>"; };
+25D902C24283AB8CFBAC54DF = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+8F51EF3B9040A527832BEBBA = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+9B207167E5381C47682C6B4F = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (471A5FFBA9D9D98870840E6D); runOnlyForDeploymentPostprocessing = 0; };
+058DE92451763E137316DF3A = {isa = PBXNativeTarget; buildConfigurationList = 313A21D5BADC6F5632238EBF; buildPhases = (25D902C24283AB8CFBAC54DF, 8F51EF3B9040A527832BEBBA, 9B207167E5381C47682C6B4F); buildRules = (); dependencies = (); fileSystemSynchronizedGroups = (D2A57DC1D883FD21FB995169); name = Bookbao; productName = Bookbao; productReference = D6E4A9B6646C62FC48BAA6DD; productType = "com.apple.product-type.application"; };
+4DC844ABCCFC0D132D087C1C = {isa = PBXProject; attributes = {BuildIndependentTargetsInParallel = YES; LastUpgradeCheck = 2620; }; buildConfigurationList = 288404204E3D452229308317; developmentRegion = en; hasScannedForEncodings = 0; knownRegions = (en, Base); mainGroup = FAD58DE7366495DB4650CFEF; preferredProjectObjectVersion = 77; productRefGroup = F82C06BF29B68F0EB5A72E1D; projectDirPath = ""; projectRoot = ""; targets = (058DE92451763E137316DF3A); };
+ADE55478E476FD0F7975790C /* Debug */ = {isa = XCBuildConfiguration; baseConfigurationReference = 593616DE15330C0FB2D55E55; buildSettings = {ALWAYS_SEARCH_USER_PATHS = NO; CLANG_ENABLE_MODULES = YES; CLANG_ENABLE_OBJC_ARC = YES; ENABLE_USER_SCRIPT_SANDBOXING = YES;
+IPHONEOS_DEPLOYMENT_TARGET = 17.0; SDKROOT = iphoneos; SWIFT_VERSION = 5.0;DEBUG_INFORMATION_FORMAT = dwarf; ENABLE_TESTABILITY = YES; ONLY_ACTIVE_ARCH = YES; SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)"; SWIFT_OPTIMIZATION_LEVEL = "-Onone"; GCC_OPTIMIZATION_LEVEL = 0;}; name = Debug; };
+1744106E563537AF5A54C889 /* Release */ = {isa = XCBuildConfiguration; baseConfigurationReference = 593616DE15330C0FB2D55E55; buildSettings = {ALWAYS_SEARCH_USER_PATHS = NO; CLANG_ENABLE_MODULES = YES; CLANG_ENABLE_OBJC_ARC = YES; ENABLE_USER_SCRIPT_SANDBOXING = YES;
+IPHONEOS_DEPLOYMENT_TARGET = 17.0; SDKROOT = iphoneos; SWIFT_VERSION = 5.0;DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym"; SWIFT_COMPILATION_MODE = wholemodule; VALIDATE_PRODUCT = YES;}; name = Release; };
+9C2ADD96D30917852DFBDBC0 /* Debug */ = {isa = XCBuildConfiguration;  buildSettings = {ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon; CODE_SIGN_STYLE = Automatic; GENERATE_INFOPLIST_FILE = YES; INFOPLIST_FILE = Config/Info.plist;
+INFOPLIST_KEY_CFBundleDisplayName = Bookbao; INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.books";
+INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES; INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks"; PRODUCT_BUNDLE_IDENTIFIER = "$(BAO_ID)"; PRODUCT_NAME = "$(TARGET_NAME)"; TARGETED_DEVICE_FAMILY = "1,2";}; name = Debug; };
+24B9D8BEFBAA6D06E75260CD /* Release */ = {isa = XCBuildConfiguration;  buildSettings = {ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon; CODE_SIGN_STYLE = Automatic; GENERATE_INFOPLIST_FILE = YES; INFOPLIST_FILE = Config/Info.plist;
+INFOPLIST_KEY_CFBundleDisplayName = Bookbao; INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.books";
+INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES; INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks"; PRODUCT_BUNDLE_IDENTIFIER = "$(BAO_ID)"; PRODUCT_NAME = "$(TARGET_NAME)"; TARGETED_DEVICE_FAMILY = "1,2";}; name = Release; };
+288404204E3D452229308317 = {isa = XCConfigurationList; buildConfigurations = (ADE55478E476FD0F7975790C, 1744106E563537AF5A54C889); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+313A21D5BADC6F5632238EBF = {isa = XCConfigurationList; buildConfigurations = (9C2ADD96D30917852DFBDBC0, 24B9D8BEFBAA6D06E75260CD); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+}; rootObject = 4DC844ABCCFC0D132D087C1C; }

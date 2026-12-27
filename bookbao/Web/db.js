@@ -1,0 +1,84 @@
+import { native, toBase64 } from './native.js';
+// Tiny IndexedDB wrapper. Two stores:
+//   meta  — one small record per item (title, type, progress, cover…), listed in the library
+//   files — the original file Blob, loaded only when the item is opened
+const DB_NAME = 'bookbao';
+const DB_VER = 1;
+let dbp;
+
+function open() {
+  if (dbp) return dbp;
+  dbp = new Promise((resolve, reject) => {
+    const req = indexedDB.open(DB_NAME, DB_VER);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains('meta')) db.createObjectStore('meta', { keyPath: 'id' });
+      if (!db.objectStoreNames.contains('files')) db.createObjectStore('files');
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+  return dbp;
+}
+
+function tx(store, mode, fn) {
+  return open().then(db => new Promise((resolve, reject) => {
+    const t = db.transaction(store, mode);
+    let out;
+    t.oncomplete = () => resolve(out);
+    t.onerror = () => reject(t.error);
+    t.onabort = () => reject(t.error || new Error('Transaction aborted'));
+    const r = fn(t.objectStore(store));
+    if (r) r.onsuccess = () => { out = r.result; };
+  }));
+}
+
+const web = {
+  allMeta: () => tx('meta', 'readonly', s => s.getAll()),
+  getMeta: id => tx('meta', 'readonly', s => s.get(id)),
+  putMeta: m => tx('meta', 'readwrite', s => s.put(m)),
+  getFile: id => tx('files', 'readonly', s => s.get(id)),
+  async add(meta, blob) {
+    const d = await open();
+    return new Promise((resolve, reject) => {
+      const t = d.transaction(['meta', 'files'], 'readwrite');
+      t.objectStore('files').put(blob, meta.id);
+      t.objectStore('meta').put(meta);
+      t.oncomplete = () => resolve();
+      t.onerror = () => reject(t.error);
+      t.onabort = () => reject(t.error || new Error('Could not save (storage full?)'));
+    });
+  },
+  async remove(id) {
+    const d = await open();
+    return new Promise((resolve, reject) => {
+      const t = d.transaction(['meta', 'files'], 'readwrite');
+      t.objectStore('files').delete(id);
+      t.objectStore('meta').delete(id);
+      t.oncomplete = () => resolve();
+      t.onerror = () => reject(t.error);
+    });
+  },
+};
+
+// In the app: real files in the app's own storage, kept by Swift (App/Store.swift).
+const app = {
+  allMeta: async () => JSON.parse(await native('allMeta')),
+  getMeta: async id => JSON.parse(await native('getMeta', { id })),
+  putMeta: ({ cover, ...m }) => native('putMeta', { id: m.id, json: JSON.stringify(m) }),
+  getFile: async id => { const r = await fetch(`_book/${id}`); return r.ok ? r.blob() : null; },
+  async add({ cover, ...m }, token) { // token = the imported file waiting in the inbox
+    m.hasCover = !!cover;
+    await native('addBook', { id: m.id, token, json: JSON.stringify(m), cover: cover ? await toBase64(cover) : '' });
+  },
+  remove: id => native('removeBook', { id }),
+};
+export const db = native ? app : web;
+
+const urls = new Map();
+export function coverSrc(m) {
+  if (native) return m.hasCover ? `_cover/${m.id}` : '';
+  if (!m.cover) return '';
+  if (!urls.has(m.id)) urls.set(m.id, URL.createObjectURL(m.cover));
+  return urls.get(m.id);
+}

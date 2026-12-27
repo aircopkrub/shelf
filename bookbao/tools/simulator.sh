@@ -1,0 +1,35 @@
+#!/bin/bash
+# Runs the built app in a simulator with sample books; screenshots and results go to bookbao/shots.
+set -e
+cd "$(dirname "$0")/.."
+APP=build/Build/Products/Debug-iphonesimulator/Bookbao.app
+ID=com.aircopkrub.bookbao.dev
+mkdir -p shots
+DEV=$(xcrun simctl list devices available -j | python3 -c "
+import json,sys
+d=[x for k,v in json.load(sys.stdin)['devices'].items() if 'iOS' in k for x in v if x['name'] in ('iPhone 17 Pro','iPhone 17')]
+print(d[-1]['udid'])")
+xcrun simctl boot "$DEV"; xcrun simctl bootstatus "$DEV" -b >/dev/null
+xcrun simctl status_bar "$DEV" override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4
+xcrun simctl install "$DEV" "$APP"
+python3 tools/samples.py /tmp/books
+shot() { # name, seconds to wait, script
+  xcrun simctl terminate "$DEV" $ID 2>/dev/null || true
+  SIMCTL_CHILD_BAO_JS="$3" xcrun simctl launch --console-pty "$DEV" $ID > "shots/$1.log" 2>&1 &
+  sleep "$2"
+  xcrun simctl io "$DEV" screenshot "shots/$1.png" >/dev/null 2>&1
+  grep BAO_JS "shots/$1.log" || echo "$1: no result from the page"
+}
+H='const $=s=>document.querySelector(s),w=ms=>new Promise(r=>setTimeout(r,ms));const card=t=>[...document.querySelectorAll(".card")].find(c=>c.textContent.includes(t)).querySelector(".open").click();'
+shot 1-empty 14 "$H await w(1500);return 'empty '+document.querySelectorAll('.card').length+' secure '+isSecureContext"
+DOCS=$(xcrun simctl get_app_container "$DEV" $ID data)/Documents
+cp /tmp/books/* "$DOCS/"
+shot 2-imported 10 "$H await w(4000);return 'books '+document.querySelectorAll('.card').length+' search all '+(await(await fetch('index.html')).status)"
+ls "$DOCS" | sed 's/^/left in folder: /'
+shot 3-chapter-end 14 "$H await w(1500);card('Lighthouse');await w(1500);for(let i=0;i<4;i++){const s=\$('#r-scroll');s.scrollTop=s.scrollHeight;await w(900);if(i<3){\$('.pg-next').click();await w(900)}}return \$('#toast').textContent"
+shot 4-reading 9 "$H await w(1000);card('ร้านซาลาเปา');await w(1500);\$('#r-content p').click();await w(300);return \$('#r-title').textContent+' font '+getComputedStyle(document.body).fontFamily+' loaded '+document.fonts.check('16px Mitr')"
+shot 5-look 9 "$H await w(1000);card('ร้านซาลาเปา');await w(1200);\$('#r-content p').click();\$('.acts [data-action=settings]').click();await w(500);return \$('#s-voice').textContent"
+shot 6-listen 16 "$H await w(1000);card('ร้านซาลาเปา');await w(1500);\$('.acts [data-action=listen]').click();const a=document.querySelector('.speaking')?.textContent.slice(0,20);await w(9000);return a+' -> '+document.querySelector('.speaking')?.textContent.slice(0,20)"
+shot 7-notes 12 "$H await w(1000);card('ร้านซาลาเปา');await w(1500);const t=\$('#r-content p').firstChild,r=document.createRange();r.setStart(t,0);r.setEnd(t,25);const s=getSelection();s.removeAllRanges();s.addRange(r);await w(600);\$('#sel-bar [data-color=yellow]').click();await w(300);\$('.notes-btn').click();await w(500);return document.querySelectorAll('.note-item').length"
+shot 8-library 9 "$H await w(1500);return document.querySelectorAll('.card').length"
+shot 9-dark 9 "$H await w(1000);card('ร้านซาลาเปา');await w(1000);const n=JSON.parse(await webkit.messageHandlers.bao.postMessage({name:'allMeta'})).find(m=>m.notes?.length);\$('#s-theme [data-v=dark]').click();\$('#r-top [data-action=close]').click();await w(700);return 'saved note: '+n?.notes[0].text"

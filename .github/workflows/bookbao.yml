@@ -1,0 +1,30 @@
+name: Bookbao
+# Builds the iPhone app, runs it in a simulator with made-up books and keeps the screenshots.
+on:
+  push:
+    branches: ['claude/**']
+    paths: ['bookbao/**', '.github/workflows/bookbao.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: |
+          set -o pipefail
+          cd bookbao
+          xcodebuild -project Bookbao.xcodeproj -scheme Bookbao -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO build | tee build.log | grep -E 'error:|warning:|BUILD'
+      - name: Run and take pictures
+        run: bash bookbao/tools/simulator.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bookbao
+          path: |
+            bookbao/shots
+            bookbao/build.log
