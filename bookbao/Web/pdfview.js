@@ -126,7 +126,7 @@ export class PdfViewer {
 
   goTo(n) {
     const p = this.pages[Math.min(this.pages.length, Math.max(1, n)) - 1];
-    if (p) this.scroller.scrollTop = p.el.offsetTop - 8;
+    if (p) this.scroller.scrollTop = p.el.offsetTop - parseFloat(getComputedStyle(this.scroller).paddingTop) - 8; // below the top bar
   }
 
   current() {

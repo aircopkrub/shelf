@@ -163,13 +163,15 @@ function makeLocator(paras, blockTexts) {
 }
 
 /* ---------- comments part ---------- */
+// some Word files have no relations part at all
+const NO_RELS = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"></Relationships>';
 async function commentsPart(zip) {
   const path = 'word/comments.xml';
   let xml = await zip.file(path)?.async('string');
   if (!xml) {
     xml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:comments xmlns:w="${W}"></w:comments>`;
     const relsPath = 'word/_rels/document.xml.rels';
-    let rels = await zip.file(relsPath).async('string');
+    let rels = (await zip.file(relsPath)?.async('string')) || NO_RELS;
     if (!rels.includes(REL_COMMENTS)) {
       let n = 1; while (rels.includes(`Id="rId${n}"`)) n++;
       rels = rels.replace('</Relationships>', `<Relationship Id="rId${n}" Type="${REL_COMMENTS}" Target="comments.xml"/></Relationships>`);
@@ -191,7 +193,7 @@ async function ensureCompat(zip) {
     // no settings part: add one (keeps Word out of Compatibility Mode)
     xml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:settings xmlns:w="${W}"></w:settings>`;
     const relsPath = 'word/_rels/document.xml.rels';
-    let rels = await zip.file(relsPath).async('string');
+    let rels = (await zip.file(relsPath)?.async('string')) || NO_RELS;
     let n = 1; while (rels.includes(`Id="rId${n}"`)) n++;
     rels = rels.replace('</Relationships>', `<Relationship Id="rId${n}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings" Target="settings.xml"/></Relationships>`);
     zip.file(relsPath, rels);
