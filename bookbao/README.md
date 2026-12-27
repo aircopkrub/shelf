@@ -21,6 +21,14 @@ To just look at it, choose any iPhone simulator at the top and press Run.
 - Share or "Open in" from LINE, Mail or Files, then choose Bookbao
 - Files app, On My iPhone, Bookbao: files put here move into the app
 
+## Writing a book
+
+Tap **Write**. Add chapters, change the cover, then Export: Word, EPUB, PDF (A5) or plain text. The writing is kept only on this phone, so export a copy now and then.
+
+## Chapter words
+
+`Web/chapters.js` holds the words that mark a chapter in each language (บทที่, Chapter, 第…章, Capítulo…). Add a word there, then run `node tools/test_chapters.mjs`.
+
 ## How it's made
 
 | Folder | What it is |

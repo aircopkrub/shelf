@@ -6,7 +6,7 @@ import UIKit
 /// and the lock screen shows the book with play, pause and skip.
 @MainActor
 final class Speaker: NSObject, AVSpeechSynthesizerDelegate {
-    struct Piece { let block: Int; let chunk: Int; let text: String; let thai: Bool; let pause: Double }
+    struct Piece { let block: Int; let chunk: Int; let text: String; let lang: String; let pause: Double }
 
     var send: ([String: Any]) -> Void = { _ in }
 
@@ -14,7 +14,7 @@ final class Speaker: NSObject, AVSpeechSynthesizerDelegate {
     private var pieces: [Piece] = []
     private var at = 0, gen = 0, more = false
     private var playing = false, waiting = false
-    private var rate = 1.0, thaiVoice = "", englishVoice = ""
+    private var rate = 1.0, voices: [String: String] = [:] // language → voice id, chosen by the page
     private var spoken: AVSpeechUtterance?
     private var commandsReady = false
 
@@ -32,7 +32,7 @@ final class Speaker: NSObject, AVSpeechSynthesizerDelegate {
     }
 
     static func voices() -> [[String: Any]] {
-        AVSpeechSynthesisVoice.speechVoices().filter { $0.language.hasPrefix("th") || $0.language.hasPrefix("en") }.map {
+        AVSpeechSynthesisVoice.speechVoices().filter { !$0.voiceTraits.contains(.isNoveltyVoice) }.map {
             let q = $0.quality == .premium ? " (Premium)" : $0.quality == .enhanced ? " (Enhanced)" : ""
             return ["voiceURI": $0.identifier, "name": $0.name + ($0.name.contains("(") ? "" : q), "lang": $0.language, "localService": true]
         }
@@ -45,7 +45,7 @@ final class Speaker: NSObject, AVSpeechSynthesizerDelegate {
         pieces = Self.pieces(a["items"])
         more = a["more"] as? Bool ?? false
         rate = (a["rate"] as? NSNumber)?.doubleValue ?? 1
-        thaiVoice = a["th"] as? String ?? ""; englishVoice = a["en"] as? String ?? ""
+        voices = a["voices"] as? [String: String] ?? [:]
         at = 0
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio)
         try? AVAudioSession.sharedInstance().setActive(true)
@@ -61,6 +61,7 @@ final class Speaker: NSObject, AVSpeechSynthesizerDelegate {
     func add(_ a: [String: Any]) {
         guard a["gen"] as? Int == gen else { return }
         pieces += Self.pieces(a["items"])
+        voices.merge(a["voices"] as? [String: String] ?? [:]) { $1 }
         more = a["more"] as? Bool ?? false
         if waiting && playing { speak() }
     }
@@ -88,12 +89,12 @@ final class Speaker: NSObject, AVSpeechSynthesizerDelegate {
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
 
-    func test(text: String, voice: String, rate: Double) {
+    func test(text: String, voice: String, lang: String, rate: Double) {
         if playing { pause() }
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio)
         silence()
         let u = AVSpeechUtterance(string: text)
-        u.voice = AVSpeechSynthesisVoice(identifier: voice) ?? AVSpeechSynthesisVoice(language: "th-TH")
+        u.voice = AVSpeechSynthesisVoice(identifier: voice) ?? AVSpeechSynthesisVoice(language: lang)
         u.rate = Self.speed(rate)
         synth.speak(u)
     }
@@ -114,8 +115,7 @@ final class Speaker: NSObject, AVSpeechSynthesizerDelegate {
         }
         waiting = false
         let p = pieces[at], u = AVSpeechUtterance(string: p.text)
-        u.voice = (p.thai ? AVSpeechSynthesisVoice(identifier: thaiVoice) : AVSpeechSynthesisVoice(identifier: englishVoice))
-            ?? AVSpeechSynthesisVoice(language: p.thai ? "th-TH" : "en-US")
+        u.voice = AVSpeechSynthesisVoice(identifier: voices[p.lang] ?? "") ?? AVSpeechSynthesisVoice(language: p.lang)
         u.rate = Self.speed(rate)
         u.postUtteranceDelay = p.pause / 1000 / rate
         spoken = u
@@ -187,7 +187,7 @@ final class Speaker: NSObject, AVSpeechSynthesizerDelegate {
     private static func pieces(_ any: Any?) -> [Piece] {
         (any as? [[String: Any]] ?? []).compactMap {
             guard let t = $0["t"] as? String, let b = $0["b"] as? Int, let c = $0["c"] as? Int else { return nil }
-            return Piece(block: b, chunk: c, text: t, thai: $0["th"] as? Bool ?? true, pause: ($0["p"] as? NSNumber)?.doubleValue ?? 180)
+            return Piece(block: b, chunk: c, text: t, lang: $0["l"] as? String ?? "", pause: ($0["p"] as? NSNumber)?.doubleValue ?? 180)
         }
     }
 }

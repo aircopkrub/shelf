@@ -4,6 +4,7 @@
 //  highlightsDocx(): a simple Word file listing highlighted passages (marketing material).
 // Thai rules (Lily House): U+200B between Thai words, th-TH language tags, TH SarabunPSK 16 pt,
 // thaiDistribute for new paragraphs, Word compatibilityMode 15.
+import { isRTL } from './lang.js';
 /* global JSZip */
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
@@ -36,7 +37,7 @@ const norm = s => normMap(s).t;
 
 /* ---------- Thai zero-width spaces ---------- */
 let seg;
-function zwsp(s) {
+export function zwsp(s) {
   if (!THAI_CH.test(s) || typeof Intl === 'undefined' || !Intl.Segmenter) return s;
   seg = seg || new Intl.Segmenter('th', { granularity: 'word' });
   let out = '', prev = '';
@@ -210,44 +211,52 @@ async function ensureCompat(zip) {
 }
 
 /* ---------- building a new .docx from plain paragraphs ---------- */
-// paras: [{ text, bold, size (half-points), center, italic, color }]
-export async function buildDocx(paras) {
+// paras: [{ text | runs: [{ text, bold, italic }], bold, size (Thai half-points), center, italic, color, heading, pageBreak, indent, before }]
+// Thai books follow the Lily House rules. Other languages get Times New Roman, 12 pt, justified.
+export async function buildDocx(paras, { lang: L = 'th', title = '', author = '' } = {}) {
   const zip = new JSZip();
+  const th = L.startsWith('th'), cjk = /^(zh|ja|ko)/.test(L), rtl = isRTL(L), S = n => (th ? n : Math.round(n * 0.75));
+  const tag = L.includes('-') ? L : { th: 'th-TH', en: 'en-US', ja: 'ja-JP', ko: 'ko-KR', zh: 'zh-CN', vi: 'vi-VN' }[L] || L;
+  const jc = th ? 'thaiDistribute' : 'both';
   zip.file('[Content_Types].xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/><Override PartName="/word/settings.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml"/></Types>`);
   zip.file('_rels/.rels', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>`);
   zip.file('word/_rels/document.xml.rels', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings" Target="settings.xml"/></Relationships>`);
-  const font = '<w:rFonts w:ascii="TH SarabunPSK" w:hAnsi="TH SarabunPSK" w:eastAsia="TH SarabunPSK" w:cs="TH SarabunPSK"/>';
-  const lang = '<w:lang w:val="th-TH" w:eastAsia="th-TH" w:bidi="th-TH"/>';
+  const font = th ? '<w:rFonts w:ascii="TH SarabunPSK" w:hAnsi="TH SarabunPSK" w:eastAsia="TH SarabunPSK" w:cs="TH SarabunPSK"/>' : '<w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:cs="Times New Roman"/>';
+  const lang = th ? '<w:lang w:val="th-TH" w:eastAsia="th-TH" w:bidi="th-TH"/>' : `<w:lang w:val="${cjk ? 'en-US' : tag}"${cjk ? ` w:eastAsia="${tag}"` : ''}${rtl ? ` w:bidi="${tag}"` : ''}/>`;
   zip.file('word/styles.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<w:styles xmlns:w="${W}"><w:docDefaults><w:rPrDefault><w:rPr>${font}<w:sz w:val="32"/><w:szCs w:val="32"/>${lang}</w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="120"/><w:jc w:val="thaiDistribute"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style></w:styles>`);
+<w:styles xmlns:w="${W}"><w:docDefaults><w:rPrDefault><w:rPr>${font}<w:sz w:val="${S(32)}"/><w:szCs w:val="${S(32)}"/>${lang}</w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="120"/><w:jc w:val="${jc}"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style><w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/><w:pPr><w:keepNext/><w:spacing w:before="480" w:after="360"/><w:outlineLvl w:val="0"/></w:pPr></w:style></w:styles>`);
   zip.file('word/settings.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:settings xmlns:w="${W}"><w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat></w:settings>`);
   const body = paras.map(p => {
-    const sz = p.size ? `<w:sz w:val="${p.size}"/><w:szCs w:val="${p.size}"/>` : '<w:sz w:val="32"/><w:szCs w:val="32"/>';
-    const rPr = `<w:rPr>${font}${p.bold ? '<w:b/><w:bCs/>' : ''}${p.italic ? '<w:i/><w:iCs/>' : ''}${p.color ? `<w:color w:val="${p.color}"/>` : ''}${sz}${lang}</w:rPr>`;
-    const pPr = `<w:pPr><w:jc w:val="${p.center ? 'center' : 'thaiDistribute'}"/>${p.keepNext ? '<w:keepNext/>' : ''}</w:pPr>`;
-    const lines = String(p.text || '').split('\n');
-    const runs = lines.map((l, i) => `<w:r>${rPr}${i ? '<w:br/>' : ''}<w:t xml:space="preserve">${esc(l)}</w:t></w:r>`).join('');
+    const rPr = r => { const sz = S(p.size || 32); return `<w:rPr>${font}${r.bold || p.bold ? '<w:b/><w:bCs/>' : ''}${r.italic || p.italic ? '<w:i/><w:iCs/>' : ''}${p.color ? `<w:color w:val="${p.color}"/>` : ''}<w:sz w:val="${sz}"/><w:szCs w:val="${sz}"/>${rtl ? '<w:rtl/>' : ''}${lang}</w:rPr>`; };
+    const pPr = `<w:pPr>${p.heading ? '<w:pStyle w:val="Heading1"/>' : ''}${p.keepNext ? '<w:keepNext/>' : ''}${p.pageBreak ? '<w:pageBreakBefore/>' : ''}${rtl ? '<w:bidi/>' : ''}${p.before ? `<w:spacing w:before="${p.before}"/>` : ''}${p.indent ? '<w:ind w:firstLine="720"/>' : ''}<w:jc w:val="${p.center ? 'center' : jc}"/></w:pPr>`;
+    const runs = (p.runs || [{ text: p.text }]).map(r => String(r.text || '').split('\n').map((l, i) => `<w:r>${rPr(r)}${i ? '<w:br/>' : ''}<w:t xml:space="preserve">${esc(l)}</w:t></w:r>`).join('')).join('');
     return `<w:p>${pPr}${runs}</w:p>`;
   }).join('');
   zip.file('word/document.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:document xmlns:w="${W}"><w:body>${body}<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="708" w:footer="708" w:gutter="0"/></w:sectPr></w:body></w:document>`);
+  if (title) {
+    zip.file('docProps/core.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>${esc(title)}</dc:title><dc:creator>${esc(author || '')}</dc:creator></cp:coreProperties>`);
+    const fix = async (path, from, to) => zip.file(path, (await zip.file(path).async('string')).replace(from, to));
+    await fix('[Content_Types].xml', '</Types>', '<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/></Types>');
+    await fix('_rels/.rels', '</Relationships>', '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/></Relationships>');
+  }
   return zip;
 }
 
-const zipOut = zip => zip.generateAsync({ type: 'blob', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
+export const zipOut = zip => zip.generateAsync({ type: 'blob', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
 
 /* ---------- reviewed document ---------- */
 // source: original .docx Blob, or null to build one from blocks.
 // blocks: [{ text, head }] in reading order (Bookbao's blocks). notes: Bookbao notes.
 // Returns { blob, placed, missed }.
-export async function reviewedDocx({ source, blocks, notes, author }) {
+export async function reviewedDocx({ source, blocks, notes, author, lang = 'th' }) {
   let zip;
   if (source) zip = await JSZip.loadAsync(source);
-  else zip = await buildDocx(blocks.filter(b => !b.container && b.text.trim()).map(b => b.head ? { text: b.text, bold: true, size: 40, center: true, keepNext: true } : { text: b.text }));
+  else zip = await buildDocx(blocks.filter(b => !b.container && b.text.trim()).map(b => b.head ? { text: b.text, bold: true, size: 40, center: true, keepNext: true } : { text: b.text }), { lang });
   const docXml = await zip.file('word/document.xml').async('string');
   const doc = new DOMParser().parseFromString(docXml, 'application/xml');
   const body = doc.getElementsByTagNameNS(W, 'body')[0];
@@ -285,7 +294,7 @@ export async function reviewedDocx({ source, blocks, notes, author }) {
     const ref = el(doc, 'r'); ref.appendChild(el(doc, 'commentReference', { id }));
     re.parentNode.insertBefore(ref, re.nextSibling);
     const c = el(cm.doc, 'comment', { id, author: n.author || author || 'Editor', date: n.at || date, initials: (n.author || author || 'E').slice(0, 2) });
-    const text = n.kind === 'edit' && !n.comment ? `แก้เป็น: ${n.repl}` : n.comment;
+    const text = n.kind === 'edit' && !n.comment ? `${lang.startsWith('th') ? 'แก้เป็น' : 'Change to'}: ${n.repl}` : n.comment;
     for (const line of String(text).split('\n')) {
       const p = el(cm.doc, 'p');
       p.appendChild(textRun(cm.doc, line));
@@ -339,19 +348,20 @@ export async function reviewedDocx({ source, blocks, notes, author }) {
 }
 
 /* ---------- highlights for marketing ---------- */
-export async function highlightsDocx({ title, author, items }) {
+export async function highlightsDocx({ title, author, items, lang = 'th' }) {
+  const th = lang.startsWith('th');
   const paras = [
     { text: title, bold: true, size: 44, center: true },
-    { text: [author, `${items.length} highlights`, new Date().toLocaleDateString('th-TH')].filter(Boolean).join(' · '), center: true, color: '777777', size: 28 },
+    { text: [author, `${items.length} highlights`, new Date().toLocaleDateString(th ? 'th-TH' : 'en-GB', { day: 'numeric', month: 'long', year: 'numeric' })].filter(Boolean).join(' · '), center: true, color: '777777', size: 28 },
     { text: '' },
   ];
   for (const it of items) {
     paras.push({ text: `“${it.text}”` });
     paras.push({ text: `— ${it.ch || ''}`.trim(), italic: true, color: '777777', size: 26 });
-    if (it.comment) paras.push({ text: `หมายเหตุ: ${it.comment}`, color: '2E7D4F', size: 28 });
+    if (it.comment) paras.push({ text: `${th ? 'หมายเหตุ' : 'Note'}: ${it.comment}`, color: '2E7D4F', size: 28 });
     paras.push({ text: '' });
   }
-  const zip = await buildDocx(paras);
+  const zip = await buildDocx(paras, { lang });
   const d = new DOMParser().parseFromString(await zip.file('word/document.xml').async('string'), 'application/xml');
   zwspAll(d);
   zip.file('word/document.xml', new XMLSerializer().serializeToString(d));

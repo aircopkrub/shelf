@@ -4,6 +4,7 @@ import { native, toBase64 } from './native.js';
 //   files — the original file Blob, loaded only when the item is opened
 const DB_NAME = 'bookbao';
 const DB_VER = 1;
+const urls = new Map();
 let dbp;
 
 function open() {
@@ -49,6 +50,9 @@ const web = {
       t.onabort = () => reject(t.error || new Error('Could not save (storage full?)'));
     });
   },
+  putFile: (id, blob) => tx('files', 'readwrite', s => s.put(blob, id)),
+  create: (meta, blob) => web.add(meta, blob),
+  async setCover(m, blob) { if (blob) m.ownCover = blob; else delete m.ownCover; m.coverAt = blob ? Date.now() : 0; urls.delete(m.id); await web.putMeta(m); },
   async remove(id) {
     const d = await open();
     return new Promise((resolve, reject) => {
@@ -71,14 +75,23 @@ const app = {
     m.hasCover = !!cover;
     await native('addBook', { id: m.id, token, json: JSON.stringify(m), cover: cover ? await toBase64(cover) : '' });
   },
+  // books written in the app
+  create: async (meta, blob) => native('newBook', { id: meta.id, json: JSON.stringify(meta), text: await blob.text() }),
+  putFile: async (id, blob) => native('saveBook', { id, text: await blob.text() }),
+  // a cover the reader chose sits beside the book's own, so the original can come back
+  async setCover(m, blob) {
+    await native('setCover', { id: m.id, data: blob ? await toBase64(blob) : '' });
+    m.coverAt = blob ? Date.now() : 0;
+    await app.putMeta(m);
+  },
   remove: id => native('removeBook', { id }),
 };
 export const db = native ? app : web;
 
-const urls = new Map();
 export function coverSrc(m) {
-  if (native) return m.hasCover ? `_cover/${m.id}` : '';
-  if (!m.cover) return '';
-  if (!urls.has(m.id)) urls.set(m.id, URL.createObjectURL(m.cover));
+  if (native) return m.coverAt ? `_cover/${m.id}-own?${m.coverAt}` : m.hasCover ? `_cover/${m.id}` : '';
+  const pic = m.ownCover || m.cover;
+  if (!pic) return '';
+  if (!urls.has(m.id)) urls.set(m.id, URL.createObjectURL(pic));
   return urls.get(m.id);
 }

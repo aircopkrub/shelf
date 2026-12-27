@@ -13,6 +13,7 @@ final class Reader: NSObject, ObservableObject {
     private(set) var web: WKWebView!
     private var pages: PageFiles!
     private var ready = false
+    private var pdf: PdfMaker?
     private var queued: [[String: Any]] = [] // files that arrived before the page had loaded
 
     override init() {
@@ -112,6 +113,16 @@ final class Reader: NSObject, ObservableObject {
         top?.present(p, animated: true)
     }
 
+    private func makePdf(_ a: [String: Any]) {
+        let cover = Data(base64Encoded: a["cover"] as? String ?? "").flatMap(UIImage.init)
+        pdf = PdfMaker(html: a["html"] as? String ?? "", cover: cover) { [weak self] data, pages in
+            guard let self else { return }
+            pdf = nil
+            if let data { try? share(nil, data: data, name: a["file"] as? String ?? "Book.pdf") }
+            send(["type": "pdfDone", "pages": pages])
+        }
+    }
+
     private func feel(_ kind: String) {
         switch kind {
         case "success": UINotificationFeedbackGenerator().notificationOccurred(.success)
@@ -130,6 +141,10 @@ final class Reader: NSObject, ObservableObject {
         case "getMeta": return store.meta(id)
         case "putMeta": try store.putMeta(id, json: a["json"] as? String ?? "")
         case "addBook": try store.add(id, token: token, json: a["json"] as? String ?? "", cover: Data(base64Encoded: a["cover"] as? String ?? ""))
+        case "newBook": try store.create(id, json: a["json"] as? String ?? "", text: a["text"] as? String ?? "")
+        case "saveBook": try store.save(id, text: a["text"] as? String ?? "")
+        case "setCover": try store.setCover(id, Data(base64Encoded: a["data"] as? String ?? ""))
+        case "pdf": makePdf(a)
         case "removeBook": store.remove(id)
         case "dropImport": store.drop(token, done: a["done"] as? Bool ?? false)
         case "pick": pick()
@@ -142,7 +157,7 @@ final class Reader: NSObject, ObservableObject {
             pageColor = UIColor(hex: a["bg"] as? String ?? "") ?? .systemBackground
             web.backgroundColor = pageColor
         case "voices": return Speaker.voices()
-        case "voiceTest": speaker.test(text: a["text"] as? String ?? "", voice: a["voice"] as? String ?? "", rate: (a["rate"] as? NSNumber)?.doubleValue ?? 1)
+        case "voiceTest": speaker.test(text: a["text"] as? String ?? "", voice: a["voice"] as? String ?? "", lang: a["lang"] as? String ?? "", rate: (a["rate"] as? NSNumber)?.doubleValue ?? 1)
         case "ttsStart": speaker.start(a)
         case "ttsMore": speaker.add(a)
         case "ttsPause": speaker.pause()

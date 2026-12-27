@@ -28,6 +28,8 @@ book('light', 'The Lighthouse Keeper’s Lamp', 'Sample', [f'Chapter {i + 1}' fo
 book('moon', 'พระจันทร์ในถ้วยชา', 'ตัวอย่าง', th(['น้ำเดือด', 'ใบชาใบสุดท้าย', 'คืนเดือนเพ็ญ']), P)
 book('train', 'Last Train to Nakhon', 'Sample', [f'Chapter {i + 1}' for i in range(8)], E_)
 open(f'{out}/บันทึกนักเดินทาง.txt', 'w').write('\n\n'.join(f'บทที่ {i + 1}\n\n' + '\n\n'.join(P) for i in range(4)))
+open(f'{out}/La casa azul.txt', 'w').write('\n\n'.join(f'Capítulo {n}\n\n' + '\n\n'.join(['Aquella mañana llovía y ella no quería salir de la casa, pero el hombre que estaba en la puerta no se iba.'] * 4) for n in ('primero', 'segundo')))
+open(f'{out}/雨の町.txt', 'w').write('\n\n'.join(f'第{n}章\n\n' + '\n\n'.join(['その朝は小雨が降っていた。彼女は窓を開けて、外に立っている人を見た。'] * 4) for n in '一二三'))
 
 def pdf(path, pages):
     objs = ['<</Type/Catalog/Pages 2 0 R>>', f'<</Type/Pages/Count {pages}/Kids[{" ".join(f"{4 + 2 * i} 0 R" for i in range(pages))}]>>', '<</Type/Font/Subtype/Type1/BaseFont/Helvetica-Bold>>']

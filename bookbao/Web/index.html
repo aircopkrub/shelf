@@ -28,6 +28,7 @@
 <symbol id="i-prev" viewBox="0 0 24 24"><path d="M18 6v12l-9-6z" fill="currentColor"/><path d="M6 6v12"/></symbol>
 <symbol id="i-next" viewBox="0 0 24 24"><path d="M6 6v12l9-6z" fill="currentColor"/><path d="M18 6v12"/></symbol>
 <symbol id="i-share" viewBox="0 0 24 24"><path d="M12 15V3.500M8 7l4-3.500L16 7M6 11H5v9.500h14V11h-1"/></symbol>
+<symbol id="i-undo" viewBox="0 0 24 24"><path d="M8 5L3.500 9.500L8 14M4 9.500h10a5.500 5.500 0 0 1 0 11h-3"/></symbol>
 <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.500l4.5 4.500L19 7.5"/></symbol>
 </defs></svg>
 <!-- ================= LIBRARY ================= -->
@@ -57,6 +58,7 @@
       <nav class="tabs" role="tablist">
         <button class="tab active" data-tab="books" role="tab">Books</button>
         <button class="tab" data-tab="pdf" role="tab">PDFs</button>
+        <button class="tab" data-tab="write" role="tab">Mine</button>
       </nav>
       <select id="sort" aria-label="Sort">
         <option value="recent">Last read</option>
@@ -72,7 +74,11 @@
     </div>
     <footer class="lib-foot"><span id="storage-info"></span></footer>
   </div>
-  <button id="btn-add" class="add" type="button"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg> Add a book</button>
+  <div class="add-bar">
+    <button id="btn-add" class="add" type="button"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg> Add a book</button>
+    <button id="btn-write" class="add second" type="button"><svg class="ic" aria-hidden="true"><use href="#i-notes"/></svg> Write</button>
+  </div>
+  <input id="cover-input" type="file" accept="image/*" hidden>
   <input id="file-input" type="file" multiple hidden
          accept=".epub,.docx,.txt,.text,.md,.pdf,application/epub+zip,application/pdf,text/plain,application/vnd.openxmlformats-officedocument.wordprocessingml.document">
   <div id="drop-hint" class="drop-hint" hidden>Drop files to add</div>
@@ -211,8 +217,8 @@
       <div class="set-row"><span class="set-label">Text edges</span><div class="chips seg" id="s-align"><button class="chip" data-v="start">Natural</button><button class="chip" data-v="justify">Straight</button></div></div>
       <div class="set-row"><span class="set-label">First-line indent</span><div class="chips seg" id="s-indent"><button class="chip" data-v="off">Off</button><button class="chip" data-v="small">Small</button><button class="chip" data-v="large">Large</button></div></div>
       <div class="set-row"><span class="set-label">Tap page edges to scroll</span><div class="chips seg" id="s-tap"><button class="chip" data-v="off">Off</button><button class="chip" data-v="on">On</button></div></div>
-      <div class="set-row"><span class="set-label">Thai voice</span><select id="s-voice" class="voice-select" aria-label="Read-aloud voice"></select><button class="btn small" type="button" id="voice-test">Test</button></div>
-      <p class="set-hint">For a more natural voice, open iPhone Settings, Accessibility, Read &amp; Speak, Voices, Thai. Download the Enhanced one, then choose it here.</p>
+      <div class="set-row"><span class="set-label" id="s-voice-label">Voice</span><select id="s-voice" class="voice-select" aria-label="Read-aloud voice"></select><button class="btn small" type="button" id="voice-test">Test</button></div>
+      <p class="set-hint">For a more natural voice, open iPhone Settings, Accessibility, Read &amp; Speak, Voices, <span id="s-voice-lang">Thai</span>. Download the Enhanced one, then choose it here.</p>
     </details>
   </aside>
 </section>
@@ -229,6 +235,40 @@
   </header>
   <div class="zoom"><button data-action="zoom-out" aria-label="Zoom out"><svg class="ic" aria-hidden="true"><use href="#i-minus"/></svg></button><button data-action="zoom-fit" id="p-zoom" aria-label="Fit width">100%</button><button data-action="zoom-in" aria-label="Zoom in"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg></button></div>
   <div class="p-pageno" id="p-pageno"></div>
+</section>
+
+<!-- ================= WRITING ================= -->
+<section id="write" class="view" hidden>
+  <header class="w-top">
+    <button class="round" data-wact="back" aria-label="Back"><svg class="ic" aria-hidden="true"><use href="#i-back"/></svg></button>
+    <span id="w-state" class="w-state" aria-live="polite"></span>
+    <div id="w-tools" class="w-tools">
+      <button type="button" data-w="undo" aria-label="Undo"><svg class="ic" aria-hidden="true"><use href="#i-undo"/></svg></button>
+      <button type="button" data-w="bold" aria-label="Bold"><b>B</b></button>
+      <button type="button" data-w="italic" aria-label="Italic"><i>I</i></button>
+      <button type="button" data-w="break" aria-label="Scene break">* * *</button>
+    </div>
+    <button class="btn w-export" data-wact="export">Export</button>
+  </header>
+  <div id="w-home" class="w-home">
+    <div class="w-book">
+      <button id="w-cover-btn" class="w-cover-btn" type="button" data-wact="cover"><span id="w-cover"></span><small>Change cover</small></button>
+      <div class="w-names">
+        <input id="w-title" type="text" placeholder="Book title" aria-label="Book title" autocomplete="off" enterkeyhint="done">
+        <input id="w-author" type="text" placeholder="Author" aria-label="Author" autocomplete="off" enterkeyhint="done">
+        <p id="w-total"></p>
+      </div>
+    </div>
+    <div id="w-hint" class="w-hint" hidden><div class="w-hint-bao"></div><p>Start with the first chapter. Everything saves by itself.</p></div>
+    <ol id="w-list" class="w-list"></ol>
+    <button class="btn primary w-add" type="button" data-wact="add"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg> Add a chapter</button>
+    <div id="w-after" class="w-after"><button class="btn" type="button" data-wact="read">Read it like a book</button><button class="btn" type="button" data-wact="finish">I finished my book!</button></div>
+  </div>
+  <div id="w-page" class="w-page">
+    <input id="w-ch" type="text" aria-label="Chapter title" autocomplete="off" enterkeyhint="next">
+    <div id="w-text" class="w-text r-content" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Chapter text" data-hint="Once upon a time…"></div>
+    <div class="w-foot"><span id="w-count"></span><button id="w-next" class="btn" type="button" data-wact="next"></button></div>
+  </div>
 </section>
 
 <div id="toast" class="toast" hidden></div>

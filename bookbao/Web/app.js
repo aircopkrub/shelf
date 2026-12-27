@@ -1,4 +1,8 @@
-import { db, coverSrc } from './db.js';
+import { db } from './db.js';
+import { coverEl, shrinkCover } from './covers.js';
+import { showFinish, closeFinish } from './finish.js';
+import { initWriting, newBook, openWriting, backWriting, isWriting, chooseExport } from './write.js';
+import { detectLang, pieceLang, isRTL, langName, sameLang } from './lang.js';
 import { native, haptic, onNative, toBase64 } from './native.js';
 import { bao, hop } from './bao.js';
 import { detectType, baseName, readMeta, loadBook } from './formats.js';
@@ -37,7 +41,6 @@ const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString
 const fmtSize = b => b > 1e9 ? (b / 1e9).toFixed(1) + ' GB' : b > 1e6 ? (b / 1e6).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1e3)) + ' KB';
 const IS_IOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const icon = n => `<svg class="ic" aria-hidden="true"><use href="#i-${n}"/></svg>`;
-const hue = s => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7);
 
 /* ================= library ================= */
 let tab = 'books';
@@ -51,32 +54,16 @@ async function refreshLibrary() {
   $('#storage-info').textContent = items.length ? `${items.length} file${items.length === 1 ? '' : 's'}, ${fmtSize(total)}. Kept only on this phone. Bookbao ${APP_VERSION}` : `Bookbao ${APP_VERSION}`;
 }
 
-// Covers: the book's own, or a plain one in a friendly colour with the title on it
-const PAINT = [['#ffd98a', '#ffc65c'], ['#ffc1b3', '#ffa592'], ['#bfe6c6', '#9bd6a8'], ['#bcdcff', '#97c6f7'], ['#f5c6dd', '#ecaacb'], ['#d9e58f', '#c5d56c']];
-function coverEl(m) {
-  const cover = document.createElement('span');
-  cover.className = 'cover';
-  const src = coverSrc(m);
-  if (src) {
-    const img = new Image(); img.src = src; img.alt = ''; cover.appendChild(img);
-  } else {
-    const [c1, c2] = PAINT[hue(m.title) % PAINT.length];
-    const g = document.createElement('span'); g.className = 'gen';
-    g.style.background = `radial-gradient(circle at 78% 104%, ${c2} 0 46%, transparent 46.6%) ${c1}`;
-    g.innerHTML = '<span></span><small></small>';
-    g.firstChild.textContent = m.title; g.lastChild.textContent = m.author || '';
-    cover.appendChild(g);
-  }
-  return cover;
-}
 const pctOf = m => (m.finished ? 100 : Math.round((m.progress || 0) * 100));
+
+const shelfOf = m => (m.type === 'pdf' ? 'pdf' : m.type === 'draft' ? 'write' : 'books');
 
 function renderGrid() {
   const q = $('#search').value.trim().toLowerCase();
   const sort = $('#sort').value;
-  let list = items.filter(m => q || (tab === 'pdf') === (m.type === 'pdf')); // a search looks everywhere
+  let list = items.filter(m => q || tab === shelfOf(m)); // a search looks everywhere
   if (q) list = list.filter(m => (m.title + ' ' + (m.author || '')).toLowerCase().includes(q));
-  list.sort((a, b) => sort === 'title' ? a.title.localeCompare(b.title, 'th')
+  list.sort((a, b) => sort === 'title' ? a.title.localeCompare(b.title, ['th', 'en'])
     : sort === 'added' ? b.added - a.added
     : (b.opened || b.added) - (a.opened || a.added));
 
@@ -85,11 +72,12 @@ function renderGrid() {
   $('#empty').hidden = list.length > 0;
   if (!list.length) {
     $('.empty-bao').innerHTML = bao('sleep');
-    $('.empty-title').textContent = q ? 'No book by that name' : tab === 'pdf' ? 'No PDFs yet' : 'No books yet';
+    $('.empty-title').textContent = q ? 'No book by that name' : tab === 'pdf' ? 'No PDFs yet' : tab === 'write' ? 'Nothing written yet' : 'No books yet';
+    $('#empty p:last-child').textContent = !q && tab === 'write' ? 'Tap Write to start your own book, chapter by chapter. Send it out as Word, EPUB or PDF whenever you like.' : 'Add an EPUB, Word, text or PDF file from your phone. It stays on this phone and works with no internet.';
   }
   for (const m of list) {
     const card = document.createElement('div');
-    card.className = 'card' + (m.finished ? ' finished' : '');
+    card.className = 'card' + (m.finished && m.type !== 'draft' ? ' finished' : '');
     card.dataset.id = m.id;
     const open = document.createElement('button');
     open.className = 'open'; open.type = 'button';
@@ -97,8 +85,9 @@ function renderGrid() {
     const t = document.createElement('span'); t.className = 't'; t.textContent = m.title; open.appendChild(t);
     card.appendChild(open);
     const row = document.createElement('div'); row.className = 'c-meta';
-    const p = pctOf(m), a = document.createElement('span'); a.className = 'a';
-    if (m.finished) a.innerHTML = icon('check') + 'Finished';
+    const draft = m.type === 'draft', p = draft ? 0 : pctOf(m), a = document.createElement('span'); a.className = 'a';
+    if (draft) a.textContent = `${(m.words || 0).toLocaleString('en')} words`;
+    else if (m.finished) a.innerHTML = icon('check') + 'Finished';
     else if (!m.opened) a.textContent = 'New';
     else if (m.chapters > 1 && !m.done?.length) a.textContent = 'Started';
     else if (m.chapters > 1) a.textContent = `${(m.done || []).length} of ${m.chapters} ch.`;
@@ -120,18 +109,19 @@ function lines() {
   const m = nowReading, h = new Date().getHours();
   if (!items.length) return ['Hi, I\'m Bao! Give me a book and I\'ll keep your page.'];
   const out = [];
-  if (m && m.chapters > 1) {
+  if (m?.type === 'draft') out.push(m.words ? `${m.words.toLocaleString('en')} words so far. What happens next?` : 'A blank page! My favourite.');
+  else if (m && m.chapters > 1) {
     const left = m.chapters - (m.done || []).length;
     out.push(left === 1 ? 'One last chapter. I\'m not ready!' : left === m.chapters ? 'Fresh book! Let\'s go.' : `${left} chapters to go. No rush.`);
   } else if (m) out.push('I kept your page warm.');
   out.push(h < 5 || h >= 22 ? 'Just one more chapter, then sleep.' : h < 11 ? 'Morning! A few pages with coffee?' : h < 17 ? 'Good time for a chapter.' : 'Long day? Let\'s read.');
-  const done = items.filter(x => x.finished).length;
+  const done = items.filter(x => x.finished && x.type !== 'draft').length;
   if (done) out.push(done === 1 ? 'You finished a whole book. Proud of you.' : `${done} books finished. Proud of you.`);
   out.push('Too tired to read? Open a book and tap Listen.');
   return out;
 }
 function renderHello() {
-  nowReading = items.filter(m => m.opened && !m.finished).sort((a, b) => b.opened - a.opened)[0] || null;
+  nowReading = items.filter(m => m.opened && (!m.finished || m.type === 'draft')).sort((a, b) => b.opened - a.opened)[0] || null;
   $('#lib-bao').innerHTML = bao(items.length ? 'read' : 'wave');
   const all = lines();
   $('#bubble').textContent = all[sayAt % all.length];
@@ -141,6 +131,10 @@ function renderHello() {
   c.querySelector('.c-cover').replaceChildren(coverEl(m));
   c.querySelector('b').textContent = m.title;
   c.querySelector('.c-ch').textContent = m.type === 'pdf' ? `Page ${m.page || 1} of ${m.pages || '?'}` : m.chLabel || m.author || '';
+  const draft = m.type === 'draft';
+  c.querySelector('.c-text small').textContent = draft ? 'Keep writing' : 'Keep reading';
+  c.querySelector('.c-bar').hidden = draft;
+  if (draft) { c.querySelector('.c-pct').textContent = `${(m.words || 0).toLocaleString('en')} words`; return; }
   c.querySelector('.c-bar i').style.width = pctOf(m) + '%';
   c.querySelector('.c-pct').textContent = pctOf(m) + '%';
 }
@@ -176,19 +170,27 @@ function showMenu(id) {
   const scrim = document.createElement('div'); scrim.className = 'menu-scrim'; scrim.addEventListener('click', closeMenu);
   const menu = document.createElement('div');
   menu.className = 'menu';
+  const draft = m.type === 'draft';
   menu.innerHTML = `<div class="menu-head"><div><b></b><small></small></div></div>
-    <button data-a="open">Read</button><button data-a="rename">Rename</button>
-    <button data-a="save">Share a copy</button><button data-a="reset">Start over from page one</button>
+    ${draft ? '<button data-a="open">Write</button><button data-a="read">Read</button>' : '<button data-a="open">Read</button><button data-a="rename">Rename</button>'}
+    <button data-a="cover">Change the cover</button>${m.coverAt && !draft ? '<button data-a="uncover">Use the original cover</button>' : ''}
+    ${m.finished && !draft ? '<button data-a="party">See the finished cover</button>' : ''}
+    ${draft ? '<button data-a="export">Export as Word, EPUB, PDF…</button>' : '<button data-a="save">Share a copy</button><button data-a="reset">Start over from page one</button>'}
     <button data-a="delete" class="danger">Delete</button><button data-a="close" class="quiet">Close</button>`;
   menu.querySelector('.menu-head').prepend(coverEl(m));
   menu.querySelector('b').textContent = m.title;
-  menu.querySelector('small').textContent = [m.author, { epub: 'EPUB', docx: 'Word', txt: 'Text', pdf: 'PDF' }[m.type], fmtSize(m.size)].filter(Boolean).join(' · ');
+  menu.querySelector('small').textContent = [m.author, { epub: 'EPUB', docx: 'Word', txt: 'Text', pdf: 'PDF', draft: 'Written here' }[m.type], fmtSize(m.size)].filter(Boolean).join(' · ');
   document.body.append(scrim, menu);
   menu.addEventListener('click', async e => {
     const a = e.target.dataset.a;
     if (!a) return;
     closeMenu();
     if (a === 'open') openItem(id);
+    if (a === 'read') openItem(id, true);
+    if (a === 'cover') changeCover(m, refreshLibrary);
+    if (a === 'uncover') { await db.setCover(m, null); refreshLibrary(); }
+    if (a === 'party') celebrate(m, true);
+    if (a === 'export') chooseExport(m);
     if (a === 'rename') {
       const t = prompt('New title', m.title);
       if (t && t.trim()) { m.title = t.trim(); await db.putMeta(m); refreshLibrary(); }
@@ -199,6 +201,50 @@ function showMenu(id) {
     if (a === 'save') saveCopy(m);
     if (a === 'delete' && confirm(`Delete "${m.title}" from this phone? Its notes go too.`)) { await db.remove(id); refreshLibrary(); }
   });
+}
+
+// a short list of choices: [label, run, class, hint]
+function sheet(title, options) {
+  closeMenu();
+  const scrim = document.createElement('div'); scrim.className = 'menu-scrim'; scrim.addEventListener('click', closeMenu);
+  const menu = document.createElement('div'); menu.className = 'menu';
+  menu.innerHTML = '<div class="menu-head"><div><b></b></div></div>';
+  menu.querySelector('b').textContent = title;
+  for (const [label, run, cls = '', hint] of [...options.filter(Boolean), ['Close', null, 'quiet']]) {
+    const b = document.createElement('button'); b.type = 'button'; b.className = cls; b.textContent = label;
+    if (hint) { const s = document.createElement('small'); s.textContent = hint; b.append(s); }
+    b.addEventListener('click', () => { closeMenu(); run?.(); });
+    menu.append(b);
+  }
+  document.body.append(scrim, menu);
+}
+
+/* ---- covers ---- */
+let coverFor = null;
+function changeCover(m, after) { // the phone offers its photos, the camera and Files
+  coverFor = { m, after };
+  $('#cover-input').value = '';
+  $('#cover-input').click();
+}
+$('#cover-input').addEventListener('change', async e => {
+  const file = e.target.files[0], job = coverFor;
+  if (!file || !job) return;
+  busy(true, 'Changing the cover…');
+  try { await db.setCover(job.m, await shrinkCover(file)); haptic('success'); await job.after(); } catch (err) { console.error(err); toast(err.message || 'Could not use that picture', 4000); } finally { busy(false); }
+});
+
+/* ---- a book is done: its whole cover, big ---- */
+const daysSince = t => Math.max(1, Math.ceil((Date.now() - t) / 864e5));
+function celebrate(m, again = false) {
+  const n = m.type === 'pdf' ? m.pages : m.chapters, what = m.type === 'pdf' ? 'pages' : n === 1 ? 'chapter' : 'chapters';
+  const days = m.finishedAt && m.started ? Math.max(1, Math.ceil((m.finishedAt - m.started) / 864e5)) : 0;
+  const line = [n > 1 && `${n} ${what}`, days && (days === 1 ? 'read in one day' : `read in ${days} days`)].filter(Boolean).join(', ');
+  showFinish(m, { head: 'You finished it!', line: line && line[0].toUpperCase() + line.slice(1), buttons: again ? [{ label: 'Close', primary: true }]
+    : [{ label: 'Back to my books', primary: true, run: closeItem }, { label: 'Stay on this page' }] });
+}
+function finishWriting(m) {
+  m.wroteAt = Date.now(); db.putMeta(m);
+  showFinish(m, { head: 'You wrote a book!', line: `${m.chapters} chapter${m.chapters === 1 ? '' : 's'}, ${m.words.toLocaleString('en')} words, ${daysSince(m.added)} day${daysSince(m.added) === 1 ? '' : 's'}`, buttons: [{ label: 'Export it', primary: true, run: () => chooseExport(m) }, { label: 'Keep writing' }] });
 }
 
 async function saveCopy(m) {
@@ -239,10 +285,10 @@ async function shareBlob(blob, name, title = name) {
 }
 
 $$('.tab').forEach(b => b.addEventListener('click', () => {
-  tab = b.dataset.tab;
-  $$('.tab').forEach(x => x.classList.toggle('active', x === b));
+  showTab(b.dataset.tab);
   renderGrid();
 }));
+function showTab(t) { tab = t; $$('.tab').forEach(x => x.classList.toggle('active', x.dataset.tab === t)); }
 $('#search').addEventListener('input', renderGrid);
 $('#sort').addEventListener('change', () => { localStorage.setItem('reader-sort', $('#sort').value); renderGrid(); });
 $('#sort').value = localStorage.getItem('reader-sort') || 'recent';
@@ -252,6 +298,7 @@ $('#sort').value = localStorage.getItem('reader-sort') || 'recent';
 if (IS_IOS) $('#file-input').removeAttribute('accept');
 const pick = () => { if (native) native('pick'); else $('#file-input').click(); };
 $('#btn-add').addEventListener('click', pick);
+$('#btn-write').addEventListener('click', () => newBook().catch(err => { console.error(err); toast('Could not start a book', 4000); }));
 $('#file-input').addEventListener('change', e => { addFiles([...e.target.files]); e.target.value = ''; });
 
 let dragDepth = 0;
@@ -297,8 +344,7 @@ async function addFiles(files) {
   if (added) {
     navigator.storage?.persist?.(); // ask the browser not to evict the library
     if (lastType) {
-      tab = lastType === 'pdf' ? 'pdf' : 'books';
-      $$('.tab').forEach(x => x.classList.toggle('active', x.dataset.tab === tab));
+      showTab(lastType === 'pdf' ? 'pdf' : 'books');
     }
     await refreshLibrary();
   }
@@ -309,15 +355,17 @@ async function addFiles(files) {
 /* ================= open / close ================= */
 let current = null; // { meta, kind: 'text'|'pdf', ... }
 
-async function openItem(id) {
+async function openItem(id, read = false) {
   const meta = await db.getMeta(id);
   if (!meta) return;
+  if (meta.type === 'draft' && !read) { try { await openWriting(id); } catch (err) { toast(`Couldn't open: ${err.message || err}`, 5000); } return; }
   busy(true);
   $('#toast').hidden = true;
   try {
     const blob = await db.getFile(id);
     if (!blob) throw new Error('The file is missing. Delete this book and add it again.');
     meta.opened = Date.now();
+    if (!meta.started || (!meta.progress && !meta.done?.length)) meta.started = Date.now();
     db.putMeta(meta);
     if (meta.type === 'pdf') await openPdf(meta, blob);
     else await openText(meta, blob);
@@ -332,7 +380,7 @@ async function openItem(id) {
 }
 
 function showView(name) {
-  for (const v of ['library', 'reader', 'pdfview']) $('#' + v).hidden = v !== name;
+  for (const v of ['library', 'reader', 'pdfview', 'write']) $('#' + v).hidden = v !== name;
 }
 
 async function closeItem(fromPop = false) {
@@ -399,8 +447,10 @@ async function openText(meta, blob) {
   }
 
   splitChapters(tocTargets);
+  const lang = detectLang(content.textContent.slice(0, 60000), book.lang);
+  content.lang = lang; content.dir = isRTL(lang) ? 'rtl' : 'ltr';
 
-  current = { kind: 'text', meta, book, blocks, toc: tocTargets, pairs: null, blob };
+  current = { kind: 'text', meta, lang, book, blocks, toc: tocTargets, pairs: null, blob, openedAt: Date.now() };
   setupChapters();
   renderNotes();
   updateNoteCount();
@@ -692,8 +742,8 @@ function markDone(list) {
   m.done.push(...fresh);
   const label = current.chs[fresh[fresh.length - 1]].label;
   if (m.done.length >= n && !m.finished) {
-    m.finished = true;
-    toast(`Book finished! All ${n} chapters`, 4000, 'win'); haptic('success');
+    m.finished = true; m.finishedAt = Date.now();
+    setTimeout(() => { if (current?.meta === m) celebrate(m); }, 700);
   } else {
     toast(`${label} done, ${m.done.length} of ${n}`, 2800, 'win'); haptic('success');
   }
@@ -702,8 +752,14 @@ function markDone(list) {
   savePosition(true);
 }
 function checkChapterDone() {
-  if (!current || current.kind !== 'text' || !current.chs?.length) return;
+  if (!current || current.kind !== 'text' || !$('#busy').hidden || !$('#library').hidden) return;
   const now = Date.now();
+  if (!current.chs?.length) { // no chapters: done when the last line has been on screen
+    const m = current.meta, end = content.querySelector(':scope > .end-mark');
+    if (m.finished || !end || end.getBoundingClientRect().top > scroller.clientHeight - 30 || now - current.openedAt < 8000) return;
+    m.finished = true; m.finishedAt = now; savePosition(true); celebrate(m);
+    return;
+  }
   if (paged()) {
     const k = current.page, pg = current.pages[k];
     if (!pg) return;
@@ -987,54 +1043,60 @@ for (const ev of ['gesturestart', 'gesturechange']) document.addEventListener(ev
 /* ================= read aloud ================= */
 // Uses the phone's own voices (iOS ships a Thai voice), so it works offline. Reads block by block,
 // highlights the paragraph, scrolls along, keeps the screen awake (iOS stops web speech when it locks).
-const tts = { on: false, playing: false, idx: 0, chunks: [], ci: 0, gen: 0, rate: Number(settings.ttsRate) || 1, followPausedUntil: 0, voices: null, lock: null };
+const tts = { on: false, playing: false, idx: 0, chunks: [], ci: 0, gen: 0, rate: Number(settings.ttsRate) || 1, followPausedUntil: 0, lock: null };
 const TTS_RATES = [0.8, 1, 1.2, 1.5, 1.8];
-const VOICE_SAMPLE = 'สวัสดีค่ะ นี่คือเสียงอ่านหนังสือ วันนี้อยากอ่านเรื่องอะไรดีคะ';
 const THAI = /[฀-๿]/;
 
 let nativeVoices = [];
 const voiceList = () => (native ? nativeVoices : 'speechSynthesis' in window ? speechSynthesis.getVoices() : []);
 const canSpeak = () => !!native || 'speechSynthesis' in window;
-const loadVoices = async () => { if (native) { nativeVoices = await native('voices'); tts.voices = ttsVoices(); fillVoicePicker(); } };
-const isLang = (v, lang) => v.lang.replace('_', '-').toLowerCase().startsWith(lang);
-const voiceRank = v => (/premium|enhanced|natural|neural/i.test(v.name + ' ' + v.voiceURI) ? 0 : 1) + (v.localService ? 0 : 2);
-function ttsVoices() {
-  const all = voiceList();
-  if (!all.length) return null;
-  const pick = lang => all.filter(v => isLang(v, lang)).sort((a, b) => voiceRank(a) - voiceRank(b))[0] || null;
-  const chosen = settings.ttsVoice && all.find(v => v.voiceURI === settings.ttsVoice);
-  return { th: chosen || pick('th'), en: pick('en') };
+const loadVoices = async () => { if (native) { nativeVoices = await native('voices'); fillVoicePicker(); } };
+
+const bookLang = () => current?.lang || 'th';
+const home = (navigator.language || '').toLowerCase();
+const voiceRank = (v, lang) => {
+  const tag = v.lang.replace('_', '-').toLowerCase(), id = (v.name + ' ' + v.voiceURI).toLowerCase();
+  return (/premium/.test(id) ? 0 : /enhanced|natural|neural/.test(id) ? 1 : 3) + (/eloquence/.test(id) ? 3 : 0) + (v.localService ? 0 : 6)
+    + (tag === lang.toLowerCase() ? 0 : tag === home ? 0.2 : /^(en-us|es-es|pt-br|fr-fr|zh-cn)$/.test(tag) ? 0.4 : 0.6);
+};
+const voicesFor = lang => voiceList().filter(v => sameLang(v.lang, lang)).sort((a, b) => voiceRank(a, lang) - voiceRank(b, lang));
+const chosenVoice = lang => (settings.voices || {})[lang.split('-')[0]] || '';
+// the reader's choice for this language, or the best voice on the phone
+function voiceFor(lang) {
+  const all = voicesFor(lang);
+  return all.find(v => v.voiceURI === chosenVoice(lang)) || all[0] || null;
 }
-// Voice picker in Aa settings: every Thai voice installed on the phone, best first.
+// Voice picker in Look: every installed voice for the open book's language, best first.
 function fillVoicePicker() {
-  const sel = $('#s-voice');
+  const sel = $('#s-voice'), lang = bookLang(), name = langName(lang);
+  $('#s-voice-label').textContent = `${name} voice`; $('#s-voice-lang').textContent = name;
   if (!canSpeak()) { sel.innerHTML = '<option>Not supported</option>'; sel.disabled = true; return; }
-  const th = voiceList().filter(v => isLang(v, 'th')).sort((a, b) => voiceRank(a) - voiceRank(b));
-  sel.textContent = '';
-  if (!th.length) { sel.add(new Option('No Thai voice on this phone yet', '')); sel.disabled = true; return; }
-  sel.disabled = false;
+  const all = voicesFor(lang);
+  sel.textContent = ''; sel.disabled = !all.length;
+  if (!all.length) { sel.add(new Option(`No ${name} voice on this phone yet`, '')); return; }
   sel.add(new Option('Automatic (best installed)', ''));
-  for (const v of th) {
-    const q = /premium/i.test(v.name + v.voiceURI) ? ' — Premium' : /enhanced/i.test(v.name + v.voiceURI) ? ' — Enhanced' : '';
-    sel.add(new Option(/premium|enhanced/i.test(v.name) ? v.name : v.name + q, v.voiceURI));
+  for (const v of all) {
+    const q = /premium/i.test(v.name + v.voiceURI) ? ' (Premium)' : /enhanced/i.test(v.name + v.voiceURI) ? ' (Enhanced)' : '';
+    const label = /premium|enhanced/i.test(v.name) ? v.name : v.name + q;
+    const twin = all.some(x => x !== v && x.name === v.name && x.lang !== v.lang);
+    sel.add(new Option(twin ? `${label}, ${v.lang}` : label, v.voiceURI));
   }
-  sel.value = th.some(v => v.voiceURI === settings.ttsVoice) ? settings.ttsVoice : '';
+  sel.value = all.some(v => v.voiceURI === chosenVoice(lang)) ? chosenVoice(lang) : '';
 }
-if ('speechSynthesis' in window) speechSynthesis.addEventListener?.('voiceschanged', () => { tts.voices = ttsVoices(); fillVoicePicker(); });
+if ('speechSynthesis' in window) speechSynthesis.addEventListener?.('voiceschanged', fillVoicePicker);
 $('#s-voice').addEventListener('change', e => {
-  settings.ttsVoice = e.target.value; saveSettings();
-  tts.voices = ttsVoices();
+  settings.voices = { ...settings.voices, [bookLang().split('-')[0]]: e.target.value }; saveSettings();
   if (tts.playing) ttsPlay(false);
 });
-$('#voice-test').addEventListener('click', () => {
+$('#voice-test').addEventListener('click', () => { // a line from this very book
   if (!canSpeak()) return;
-  tts.voices = ttsVoices();
-  if (native) { native('voiceTest', { voice: tts.voices?.th?.voiceURI || '', rate: tts.rate, text: VOICE_SAMPLE }); return; }
+  const lang = bookLang(), v = voiceFor(lang);
+  const line = (current?.blocks || []).map(ttsText).find(t => t.length > 25 && pieceLang(t, lang) === lang) || current?.meta.title || '';
+  const text = ttsChunks(line).reduce((a, c) => (a.length < 60 ? `${a} ${c.text}` : a), '').slice(0, 160);
+  if (native) { native('voiceTest', { voice: v?.voiceURI || '', lang: v?.lang || lang, rate: tts.rate, text }); return; }
   speechSynthesis.cancel();
-  const u = new SpeechSynthesisUtterance(VOICE_SAMPLE);
-  u.lang = 'th-TH';
-  if (tts.voices?.th) u.voice = tts.voices.th;
-  u.rate = tts.rate;
+  const u = new SpeechSynthesisUtterance(text);
+  u.lang = v?.lang || lang; if (v) u.voice = v; u.rate = tts.rate;
   speechSynthesis.speak(u);
 });
 
@@ -1077,7 +1139,8 @@ function bookPairs() {
 const ttsTogether = (a, b) => (bookPairs().get(pairKey(a, b)) || 0) >= PAIR_MIN;
 
 function ttsChunks(text, together = () => false) {
-  const tokens = text.split(/\s+/).filter(Boolean);
+  // Chinese and Japanese have no spaces: pause after their own full stops
+  const tokens = text.replace(/([。！？；][」』”’）]*)/g, '$1 ').split(/\s+/).filter(Boolean);
   if (!tokens.length) return [];
   // group consecutive non-Thai tokens into runs; short runs (< 3 words) are "inline" and glue to neighbours
   const kind = tokens.map(t => (THAI.test(t) ? 'th' : 'lat'));
@@ -1086,11 +1149,11 @@ function ttsChunks(text, together = () => false) {
     if (kind[i] === 'th') { i++; continue; }
     let j = i;
     while (j < tokens.length && kind[j] === 'lat') j++;
-    const words = tokens.slice(i, j).filter(t => /[A-Za-z]{2,}/.test(t)).length;
+    const words = tokens.slice(i, j).filter(t => /\p{L}{2,}/u.test(t)).length;
     if (words < 3) for (let k = i; k < j; k++) inline[k] = true;
     i = j;
   }
-  const ENDS = /[.!?…]["”’)]*$|["”’]$/;
+  const ENDS = /[.!?…。！？؟।]["”’)」』）]*$|["”’」』]$/;
   const out = [];
   let cur = tokens[0];
   for (let i = 1; i < tokens.length; i++) {
@@ -1098,7 +1161,7 @@ function ttsChunks(text, together = () => false) {
     let brk;
     if (/^ๆ/.test(b)) brk = false;                                   // "เล็ก ๆ"
     else if (inline[i] || inline[i - 1]) brk = ENDS.test(a);          // numbers / short English inside Thai
-    else if (kind[i - 1] === 'lat' && kind[i] === 'lat') brk = /[,;:.!?…]["”’)]*$/.test(a); // English: punctuation only
+    else if (kind[i - 1] === 'lat' && kind[i] === 'lat') brk = /[,;:.!?…。！？；،؛؟।]["”’)」』）]*$/.test(a); // English: punctuation only
     else brk = !together(a, b);                                       // Thai phrase boundary, unless a name
     if (brk) { out.push(cur); cur = b; } else cur += ' ' + b;
   }
@@ -1106,10 +1169,12 @@ function ttsChunks(text, together = () => false) {
   // hard-split anything very long (no spaces) so the voice engine doesn't choke
   const res = [];
   for (const t of out) {
-    for (let k = 0; k < t.length; k += 250) {
-      const piece = t.slice(k, k + 250);
-      res.push({ text: piece, pause: k + 250 >= t.length && ENDS.test(t) ? 'sentence' : 'phrase' });
+    let rest = t;
+    while (rest.length > 250) { // cut at a comma or a space if there is one
+      const cut = Math.max(rest.slice(0, 250).search(/[，、,;][^，、,;]*$/), rest.lastIndexOf(' ', 249)), n = cut > 80 ? cut + 1 : 250;
+      res.push({ text: rest.slice(0, n), pause: 'phrase' }); rest = rest.slice(n);
     }
+    if (rest.trim()) res.push({ text: rest, pause: ENDS.test(t) ? 'sentence' : 'phrase' });
   }
   return res;
 }
@@ -1126,8 +1191,7 @@ async function ttsKeepAwake(on) {
 function ttsStart() {
   if (!current || current.kind !== 'text') return;
   if (!canSpeak()) { toast('Read aloud is not available here'); return; }
-  tts.voices = tts.voices || ttsVoices();
-  if (tts.voices && !tts.voices.th) toast('No Thai voice found. Add one in iPhone Settings, Accessibility, Read & Speak, Voices', 6000);
+  if (voiceList().length && !voiceFor(bookLang())) toast(`No ${langName(bookLang())} voice found. Add one in iPhone Settings, Accessibility, Read & Speak, Voices`, 6000);
   try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch { /* older iOS */ }
   // start at the first paragraph visible below the top bar
   const barH = $('#reader').classList.contains('immersive') ? 0 : $('#r-top').offsetHeight;
@@ -1193,9 +1257,8 @@ function ttsSpeak(gen) {
   if (tts.ci >= tts.chunks.length) { tts.idx++; ttsLoadBlock(); if (tts.on) ttsSpeak(gen); return; }
   const chunk = tts.chunks[tts.ci];
   const u = new SpeechSynthesisUtterance(chunk.text);
-  const thai = THAI.test(chunk.text);
-  u.lang = thai ? 'th-TH' : 'en-US';
-  const v = tts.voices && (thai ? tts.voices.th : (tts.voices.en || tts.voices.th));
+  const lang = pieceLang(chunk.text, bookLang()), v = voiceFor(lang);
+  u.lang = v?.lang || lang;
   if (v) u.voice = v;
   u.rate = tts.rate;
   const next = () => {
@@ -1217,20 +1280,22 @@ function ttsNative(fresh, gen) {
   if (fresh) ttsLoadBlock();
   if (!tts.on) return;
   const blocks = current.blocks, book = current, from = tts.idx, skip = tts.ci;
+  const voices = {}; // language → voice, for every language that turns up in the book
+  const langOf = text => { const l = pieceLang(text, bookLang()); if (!(l in voices)) voices[l] = voiceFor(l)?.voiceURI || ''; return l; };
   const queue = (a, b) => {
     const out = [];
     for (let i = a; i < b; i++) {
       const cs = ttsChunks(ttsText(blocks[i]), ttsTogether);
-      cs.forEach((c, k) => { if (i > from || k >= skip) out.push({ b: i, c: k, t: c.text, th: THAI.test(c.text), p: TTS_PAUSE[k === cs.length - 1 ? 'paragraph' : c.pause] }); });
+      cs.forEach((c, k) => { if (i > from || k >= skip) out.push({ b: i, c: k, t: c.text, l: langOf(c.text), p: TTS_PAUSE[k === cs.length - 1 ? 'paragraph' : c.pause] }); });
     }
     return out;
   };
   let at = Math.min(blocks.length, from + 30);
-  native('ttsStart', { gen, items: queue(from, at), more: at < blocks.length, rate: tts.rate, th: tts.voices?.th?.voiceURI || '', en: tts.voices?.en?.voiceURI || '', title: current.meta.title, author: current.meta.author || '' });
+  native('ttsStart', { gen, items: queue(from, at), more: at < blocks.length, rate: tts.rate, voices, title: current.meta.title, author: current.meta.author || '' });
   const fill = () => {
     if (gen !== tts.gen || current !== book || at >= blocks.length) return;
     const to = Math.min(blocks.length, at + 60);
-    native('ttsMore', { gen, items: queue(at, to), more: to < blocks.length });
+    native('ttsMore', { gen, items: queue(at, to), voices, more: to < blocks.length });
     at = to; setTimeout(fill, 0);
   };
   setTimeout(fill, 0);
@@ -1294,7 +1359,13 @@ const pdfViewer = new PdfViewer({
   container: $('#p-pages'),
   onPage: (n, total) => {
     $('#p-pageno').textContent = `${n} / ${total}`;
-    if (current?.kind === 'pdf') { current.meta.page = n; current.meta.progress = total > 1 ? (n - 1) / (total - 1) : 1; savePdf(); }
+    if (current?.kind === 'pdf') { current.meta.page = n; current.meta.progress = total > 1 ? (n - 1) / (total - 1) : 1; savePdf();
+      const book = current, m = current.meta;
+      if (n < total) { book.turned = true; clearTimeout(book.endTimer); } else if (book.turned && !m.finished && total > 1) { // stayed on the last page
+        clearTimeout(book.endTimer);
+        book.endTimer = setTimeout(() => { if (current === book && m.page === total) { m.finished = true; m.finishedAt = Date.now(); savePdf(true); celebrate(m); } }, 2500);
+      }
+    }
   },
 });
 pdfViewer.onZoom = z => { $('#p-zoom').textContent = Math.round(z * 100) + '%'; if (current) { current.meta.zoom = z; savePdf(); } };
@@ -1367,6 +1438,7 @@ applyReaderSettings();
 // Files arrive from the picker, "Open in Bookbao" in other apps, or the Bookbao folder in Files.
 onNative('import', async e => {
   if (current) await closeItem();
+  while (isWriting()) await backWriting();
   const files = [];
   for (const f of e.files) {
     const blob = await (await fetch(`_inbox/${f.token}`)).blob();
@@ -1376,13 +1448,16 @@ onNative('import', async e => {
   await addFiles(files);
 });
 onNative('back', () => { // swipe from the left edge
-  if ($$('.panel').some(p => !p.hidden)) closePanels();
+  if (closeFinish()) return;
+  if ($('.menu')) closeMenu();
+  else if ($$('.panel').some(p => !p.hidden)) closePanels();
   else if (!$('#anno-edit').hidden) $('#anno-edit').hidden = true;
+  else if (isWriting()) backWriting();
   else if (current) closeItem();
-  else closeMenu();
 });
 refreshLibrary().then(() => { if (native) { loadVoices(); native('ready'); } });
 if (native) document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') loadVoices(); });
+initWriting({ settings, saveSettings, toast, busy, sheet, showView, changeCover, finishWriting, share: (blob, name) => shareBlob(blob, name), refresh: () => { showTab('write'); return refreshLibrary(); }, read: id => openItem(id, true) });
 globalThis.__baoCurrent = () => current; // for automated tests
 
 initNotes({

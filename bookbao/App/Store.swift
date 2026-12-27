@@ -3,7 +3,8 @@ import Foundation
 /// The library on disk. Everything stays inside the app:
 ///   Library/books/<id>   the original file
 ///   Library/meta/<id>    title, progress, notes (JSON written by the page)
-///   Library/covers/<id>  small cover picture
+///   Library/covers/<id>  the book's own cover, and <id>-own for one the reader chose
+/// Books written in the app are kept the same way; their file is JSON with the chapters.
 /// New files wait in a temporary inbox until the page has read their title and cover.
 final class Store {
     enum Folder: String { case books, meta, covers }
@@ -67,7 +68,25 @@ final class Store {
         drop(token, done: true)
     }
 
+    func create(_ id: String, json: String, text: String) throws {
+        guard let book = url(.books, id) else { throw CocoaError(.fileWriteInvalidFileName) }
+        try Data(text.utf8).write(to: book, options: .atomic)
+        try putMeta(id, json: json, creating: true)
+    }
+
+    /// Only for books that exist, so a late save can't bring back a deleted one.
+    func save(_ id: String, text: String) throws {
+        guard let book = url(.books, id), files.fileExists(atPath: book.path) else { throw CocoaError(.fileNoSuchFile) }
+        try Data(text.utf8).write(to: book, options: .atomic)
+    }
+
+    func setCover(_ id: String, _ data: Data?) throws {
+        guard let c = url(.covers, id + "-own") else { throw CocoaError(.fileWriteInvalidFileName) }
+        if let data, !data.isEmpty { try data.write(to: c, options: .atomic) } else { try? files.removeItem(at: c) }
+    }
+
     func remove(_ id: String) {
+        if let own = url(.covers, id + "-own") { try? files.removeItem(at: own) }
         for f in [Folder.meta, .books, .covers] { if let u = url(f, id) { try? files.removeItem(at: u) } }
     }
 

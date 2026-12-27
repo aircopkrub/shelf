@@ -333,7 +333,7 @@ async function exportWord() {
   try {
     const isDocx = cur.meta.type === 'docx';
     const blocks = cur.blocks.map(b => ({ text: b.textContent, head: b.matches('h1,h2,h3,[data-head]'), container: !!b.querySelector(C.BLOCK_SEL) || b.matches('img,svg,hr,tr') }));
-    const { blob, placed, missed } = await reviewedDocx({ source: isDocx ? cur.blob : null, blocks, notes, author: C.settings.author });
+    const { blob, placed, missed } = await reviewedDocx({ source: isDocx ? cur.blob : null, blocks, notes, author: C.settings.author, lang: cur.lang });
     const base = (cur.meta.fileName || cur.meta.title).replace(/\.(docx|epub|txt)$/i, '');
     const who = (C.settings.author || '').replace(/[\\/:*?"<>|.()]/g, '').trim();
     await C.share(blob, `${base} - reviewed${who ? ' by ' + who : ''}.docx`);
@@ -354,7 +354,7 @@ async function exportHighlights(how) {
   }
   C.busy(true, 'Making Word file…');
   try {
-    const blob = await highlightsDocx({ title: cur.meta.title, author: cur.meta.author, items });
+    const blob = await highlightsDocx({ title: cur.meta.title, author: cur.meta.author, items, lang: cur.lang });
     await C.share(blob, `${cur.meta.title} - highlights.docx`);
   } finally { C.busy(false); }
 }

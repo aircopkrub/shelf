@@ -1,6 +1,8 @@
 // Turns EPUB / DOCX / TXT into one continuous, sanitised HTML document for the reader.
 // Output of loadBook(): { root: HTMLElement, toc: [{label, id, level}], dispose() }
 
+import { findHeadings, isHeading } from './chapters.js';
+import { decodeText } from './lang.js';
 /* global JSZip, mammoth */
 
 const XHTML_NS = 'http://www.w3.org/1999/xhtml';
@@ -71,18 +73,6 @@ function byLocal(root, name) {
   const want = name.toLowerCase();
   for (const el of all) if ((el.localName || el.nodeName).toLowerCase() === want) out.push(el);
   return out;
-}
-
-export function decodeText(buf) {
-  const bytes = new Uint8Array(buf);
-  if (bytes[0] === 0xFF && bytes[1] === 0xFE) return new TextDecoder('utf-16le').decode(bytes);
-  if (bytes[0] === 0xFE && bytes[1] === 0xFF) return new TextDecoder('utf-16be').decode(bytes);
-  try {
-    return new TextDecoder('utf-8', { fatal: true }).decode(bytes).replace(/^﻿/, '');
-  } catch {
-    // Legacy Thai text files are usually TIS-620 / Windows-874
-    return new TextDecoder('windows-874').decode(bytes);
-  }
 }
 
 /* ---------------- sanitiser ---------------- */
@@ -168,7 +158,7 @@ export function markChapterTitle(sec) {
     if (text.length > 80) return;
     const styled = el.style.textAlign === 'center' || el.getAttribute('align') === 'center' ||
       /bold|[6-9]00/.test(el.style.fontWeight) || [...el.childNodes].every(n => n.nodeType !== 1 && !n.textContent.trim() || /^(b|strong)$/i.test(n.nodeName));
-    if (el.hasAttribute('data-head') || HEADING_RE.test(text) || styled) { el.setAttribute('data-head', ''); return; }
+    if (el.hasAttribute('data-head') || isHeading(text) || styled) { el.setAttribute('data-head', ''); return; }
     return;                                            // first text is ordinary prose
   }
 }
@@ -198,7 +188,7 @@ async function openEpubZip(blob) {
     .filter(m => /html|xml/.test(m.type) || /\.x?html?$/i.test(m.path));
 
   const text = n => (byLocal(opf, n)[0]?.textContent || '').trim();
-  const meta = { title: text('title'), author: text('creator') };
+  const meta = { title: text('title'), author: text('creator'), lang: text('language') };
 
   // cover
   let coverItem = [...manifest.values()].find(m => m.props.includes('cover-image'));
@@ -243,7 +233,7 @@ export async function readMeta(blob, type, fileName) {
   return fallback;
 }
 
-async function shrinkImage(blob, maxW = 360) {
+async function shrinkImage(blob, maxW = 800) {
   try {
     const bmp = await createImageBitmap(blob);
     if (bmp.width <= maxW) { bmp.close?.(); return blob; }
@@ -294,9 +284,9 @@ async function loadEpub(blob) {
     if (e.navItem) toc = await epubNavToc(e, pathToChapter);
     if (!toc.length && e.ncxItem) toc = await epubNcxToc(e, pathToChapter);
   } catch (err) { console.warn('TOC parse failed', err); }
-  if (!toc.length) toc = headingToc(root);
+  if (toc.length < 2) { const own = headingToc(root); if (own.length > toc.length) toc = own; } // no contents list, or a useless one
 
-  return { root, toc, dispose: () => urls.forEach(u => URL.revokeObjectURL(u)) };
+  return { root, toc, lang: e.meta.lang, dispose: () => urls.forEach(u => URL.revokeObjectURL(u)) };
 }
 
 function tocTarget(base, href, pathToChapter) {
@@ -354,9 +344,10 @@ function headingToc(root) {
   const isBold = el => [...el.childNodes].every(n => (n.nodeType === 3 && !n.textContent.trim()) || /^(B|STRONG)$/.test(n.nodeName) || (n.nodeType === 1 && n.textContent.trim() && n.querySelector('b, strong') && n.textContent.trim() === n.querySelector('b, strong').textContent.trim()))
     && !!el.textContent.trim();
   const leafP = [...root.querySelectorAll('p, div')].filter(el => !el.querySelector('p, div, h1, h2, h3, h4, h5, h6'));
-  if (!root.querySelector('h1, h2, h3, [data-head]')) {
+  if (root.querySelectorAll('h1, h2, h3, [data-head]').length < 2) { // a lone heading is the book's title, not its chapters
     const short = leafP.filter(el => { const t = el.textContent.trim(); return t && t.length <= 80; });
-    let hits = short.filter(el => HEADING_RE.test(el.textContent.trim()));
+    const heads = findHeadings(leafP.map(el => el.textContent));
+    let hits = leafP.filter((el, i) => heads.has(i));
     if (hits.length < 2) hits = short.filter(el => el.textContent.trim().length <= 60 && isBold(el));
     hits.forEach(el => el.setAttribute('data-head', ''));
     // "บทที่ 1" followed by a bold subtitle line → both are the title
@@ -403,7 +394,9 @@ async function loadDocx(blob) {
 
 /* ---------------- TXT ---------------- */
 
-export const HEADING_RE = /^[\s~\-–—_*#•·.:：|\[\]【】「」『』()（）<>《》〈〉\"“”'‘’=+]*(?:(?:บทที่|ตอนที่|ภาคที่|เล่มที่|ตอนพิเศษ)|ตอน\s*[\d๐-๙]|(?:บทนำ|คำนำ|บทส่งท้าย|ปัจฉิมบท|อารัมภบท|ปฐมบท|บทเกริ่น|ส่งท้าย)(?=[\s:：\-–—.”\"'’)）\]】」』》〉~]|$)|(?:chapter|part|prologue|epilogue|interlude|book)(?![a-z]))/i;
+// CJK, Thai, Lao, Khmer and Burmese lines join without a space
+const NO_SPACE = /[\u0E00-\u0EFF\u1000-\u109F\u1780-\u17FF\u3000-\u9FFF\uFF00-\uFFEF]/;
+const joinLines = ls => ls.reduce((a, l) => a + (NO_SPACE.test(a[a.length - 1]) && NO_SPACE.test(l[0]) ? '' : ' ') + l);
 
 async function loadTxt(blob) {
   const text = decodeText(await blob.arrayBuffer()).replace(/\r\n?/g, '\n');
@@ -422,20 +415,21 @@ async function loadTxt(blob) {
   const flush = () => {
     if (!buf.length) return;
     const p = document.createElement('p');
-    p.textContent = buf.join(' ');
+    p.textContent = joinLines(buf);
     sec.appendChild(p);
     buf = [];
   };
-  for (const raw of lines) {
-    const line = raw.replace(/\s+$/, '');
-    const t = line.trim();
+  const heads = findHeadings(lines);
+  for (let i = 0; i < lines.length; i++) {
+    const t = lines[i].trim();
     if (!t) { flush(); continue; }
-    if (t.length < 80 && HEADING_RE.test(t)) {
+    if (heads.has(i)) {
       flush();
       const h = document.createElement('h2');
-      h.textContent = t;
+      const label = t.replace(/^#{1,3} /, '');
+      h.textContent = label;
       h.id = `t-${toc.length}`;
-      toc.push({ label: t, id: h.id, level: 0 });
+      toc.push({ label, id: h.id, level: 0 });
       sec.appendChild(h);
       continue;
     }
@@ -448,9 +442,24 @@ async function loadTxt(blob) {
   return { root, toc, dispose() {} };
 }
 
+// A book written in the app: { v, chapters: [{ title, html }] }
+async function loadDraft(blob) {
+  const root = document.createElement('div'), toc = [];
+  JSON.parse(await blob.text()).chapters.forEach((c, i) => {
+    const doc = new DOMParser().parseFromString(`<body>${c.html || ''}</body>`, 'text/html');
+    sanitize(doc.body, { chapter: i, path: 'doc', pathToChapter: new Map(), imageUrl: () => undefined });
+    const sec = document.createElement('section'); sec.className = 'chap'; sec.id = `c${i}`;
+    const h = document.createElement('h2'); h.id = `t-${i}`; h.textContent = c.title; sec.appendChild(h);
+    for (const n of [...document.importNode(doc.body, true).childNodes]) if (n.nodeName === 'HR' || n.textContent.trim()) sec.appendChild(n);
+    root.appendChild(sec); toc.push({ label: c.title, id: h.id, level: 0 });
+  });
+  return { root, toc, dispose() {} };
+}
+
 export async function loadBook(blob, type) {
   if (type === 'epub') return loadEpub(blob);
   if (type === 'docx') return loadDocx(blob);
   if (type === 'txt') return loadTxt(blob);
+  if (type === 'draft') return loadDraft(blob);
   throw new Error(`Can't read ${type} as text`);
 }
