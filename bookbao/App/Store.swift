@@ -1,7 +1,7 @@
 import Foundation
 
 /// The library on disk. Everything stays inside the app:
-///   Library/books/<id>   the original file
+///   Library/books/<id>   the original file (and <id>-text, the words of a PDF)
 ///   Library/meta/<id>    title, progress, notes (JSON written by the page)
 ///   Library/covers/<id>  the book's own cover, and <id>-own for one the reader chose
 /// Books written in the app are kept the same way; their file is JSON with the chapters.
@@ -80,12 +80,24 @@ final class Store {
         try Data(text.utf8).write(to: book, options: .atomic)
     }
 
+    /// The words of a PDF, worked out by the page once.
+    func putText(_ id: String, text: String) throws {
+        guard let book = url(.books, id), files.fileExists(atPath: book.path), let words = url(.books, id + "-text") else { return }
+        try Data(text.utf8).write(to: words, options: .atomic)
+    }
+
+    /// Deletes the file of a finished book. Its cover and title stay for the finished shelf.
+    func retire(_ id: String) {
+        for name in [id, id + "-text"] { if let u = url(.books, name) { try? files.removeItem(at: u) } }
+    }
+
     func setCover(_ id: String, _ data: Data?) throws {
         guard let c = url(.covers, id + "-own") else { throw CocoaError(.fileWriteInvalidFileName) }
         if let data, !data.isEmpty { try data.write(to: c, options: .atomic) } else { try? files.removeItem(at: c) }
     }
 
     func remove(_ id: String) {
+        retire(id)
         if let own = url(.covers, id + "-own") { try? files.removeItem(at: own) }
         for f in [Folder.meta, .books, .covers] { if let u = url(f, id) { try? files.removeItem(at: u) } }
     }

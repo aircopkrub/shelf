@@ -143,6 +143,8 @@ final class Reader: NSObject, ObservableObject {
         case "addBook": try store.add(id, token: token, json: a["json"] as? String ?? "", cover: Data(base64Encoded: a["cover"] as? String ?? ""))
         case "newBook": try store.create(id, json: a["json"] as? String ?? "", text: a["text"] as? String ?? "")
         case "saveBook": try store.save(id, text: a["text"] as? String ?? "")
+        case "putText": try store.putText(id, text: a["text"] as? String ?? "")
+        case "retireBook": store.retire(id)
         case "setCover": try store.setCover(id, Data(base64Encoded: a["data"] as? String ?? ""))
         case "pdf": makePdf(a)
         case "removeBook": store.remove(id)
@@ -187,6 +189,14 @@ private final class WeakHandler: NSObject, WKScriptMessageHandlerWithReply {
 
     func userContentController(_ c: WKUserContentController, didReceive m: WKScriptMessage, replyHandler: @escaping (Any?, String?) -> Void) {
         guard let body = m.body as? [String: Any], let reader else { return replyHandler(nil, "Not ready") }
+        if body["name"] as? String == "scanPage" { // slow, so away from the main thread
+            guard let url = reader.store.url(.books, body["id"] as? String ?? "") else { return replyHandler(nil, "No such book") }
+            let page = (body["page"] as? NSNumber)?.intValue ?? 1, languages = body["languages"] as? [String] ?? []
+            Task.detached(priority: .userInitiated) {
+                do { let r = try autoreleasepool { try TextScanner.read(url, page: page, languages: languages) }; await MainActor.run { replyHandler(r, nil) } } catch { let why = error.localizedDescription; await MainActor.run { replyHandler(nil, why) } }
+            }
+            return
+        }
         do { replyHandler(try reader.handle(body), nil) } catch { replyHandler(nil, error.localizedDescription) }
     }
 }

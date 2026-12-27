@@ -6,6 +6,8 @@ import { detectLang, pieceLang, isRTL, langName, sameLang } from './lang.js';
 import { native, haptic, onNative, toBase64 } from './native.js';
 import { bao, hop } from './bao.js';
 import { detectType, baseName, readMeta, loadBook } from './formats.js';
+import { readPdf, scanPdf, pdfBook, PDF_TEXT_V } from './pdftext.js';
+import { showQuote, closeQuote } from './quote.js';
 import { PdfViewer, pdfThumbnail } from './pdfview.js';
 import { initNotes, renderAll as renderNotes, handleTap as noteTap, openNotesPanel, updateCount as updateNoteCount } from './notes.js';
 
@@ -13,7 +15,7 @@ const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
 
 /* ================= settings ================= */
-const APP_VERSION = '0.2';
+const APP_VERSION = '0.3';
 const DEFAULTS = { size: 19, line: 1.7, margin: 6, font: 'sans', theme: 'light', align: 'start', dim: 0, tap: 'off', indent: 'small' };
 const settings = { ...DEFAULTS, ...JSON.parse(localStorage.getItem('reader-settings') || '{}') };
 // one-time: side-tap scrolling used to default to on; it caused accidental jumps while reading
@@ -44,10 +46,16 @@ const icon = n => `<svg class="ic" aria-hidden="true"><use href="#i-${n}"/></svg
 
 /* ================= library ================= */
 let tab = 'books';
-let items = [];
+let items = [], finished = []; // finished: every book read to the end, also ones deleted since
+const finishesOf = m => m.finishes || (m.finished ? [m.finishedAt || m.opened || m.added] : []);
+function markFinished(m) { const f = finishesOf(m); m.finished = true; m.finishedAt = Date.now(); m.finishes = [...f, m.finishedAt]; }
 
 async function refreshLibrary() {
-  items = await db.allMeta();
+  const all = await db.allMeta();
+  items = all.filter(m => !m.gone);
+  finished = all.filter(m => m.type !== 'draft' && finishesOf(m).length);
+  const n = finished.length;
+  $('#btn-done').hidden = !n; $('#btn-done span').textContent = `${n} finished`;
   renderGrid();
   renderHello();
   const total = items.reduce((n, m) => n + (m.size || 0), 0);
@@ -89,6 +97,7 @@ function renderGrid() {
     if (draft) a.textContent = `${(m.words || 0).toLocaleString('en')} words`;
     else if (m.finished) a.innerHTML = icon('check') + 'Finished';
     else if (!m.opened) a.textContent = 'New';
+    else if (m.type === 'pdf' && m.mode !== 'text') a.textContent = `${p}%`;
     else if (m.chapters > 1 && !m.done?.length) a.textContent = 'Started';
     else if (m.chapters > 1) a.textContent = `${(m.done || []).length} of ${m.chapters} ch.`;
     else a.textContent = `${p}%`;
@@ -115,7 +124,7 @@ function lines() {
     out.push(left === 1 ? 'One last chapter. I\'m not ready!' : left === m.chapters ? 'Fresh book! Let\'s go.' : `${left} chapters to go. No rush.`);
   } else if (m) out.push('I kept your page warm.');
   out.push(h < 5 || h >= 22 ? 'Just one more chapter, then sleep.' : h < 11 ? 'Morning! A few pages with coffee?' : h < 17 ? 'Good time for a chapter.' : 'Long day? Let\'s read.');
-  const done = items.filter(x => x.finished && x.type !== 'draft').length;
+  const done = finished.length;
   if (done) out.push(done === 1 ? 'You finished a whole book. Proud of you.' : `${done} books finished. Proud of you.`);
   out.push('Too tired to read? Open a book and tap Listen.');
   return out;
@@ -130,7 +139,7 @@ function renderHello() {
   if (!m) return;
   c.querySelector('.c-cover').replaceChildren(coverEl(m));
   c.querySelector('b').textContent = m.title;
-  c.querySelector('.c-ch').textContent = m.type === 'pdf' ? `Page ${m.page || 1} of ${m.pages || '?'}` : m.chLabel || m.author || '';
+  c.querySelector('.c-ch').textContent = m.type === 'pdf' && m.mode !== 'text' ? `Page ${m.page || 1} of ${m.pages || '?'}` : m.chLabel || m.author || '';
   const draft = m.type === 'draft';
   c.querySelector('.c-text small').textContent = draft ? 'Keep writing' : 'Keep reading';
   c.querySelector('.c-bar').hidden = draft;
@@ -174,7 +183,7 @@ function showMenu(id) {
   menu.innerHTML = `<div class="menu-head"><div><b></b><small></small></div></div>
     ${draft ? '<button data-a="open">Write</button><button data-a="read">Read</button>' : '<button data-a="open">Read</button><button data-a="rename">Rename</button>'}
     <button data-a="cover">Change the cover</button>${m.coverAt && !draft ? '<button data-a="uncover">Use the original cover</button>' : ''}
-    ${m.finished && !draft ? '<button data-a="party">See the finished cover</button>' : ''}
+    ${m.finished && !draft ? '<button data-a="party">See the finished cover</button>' : ''}${!m.finished && !draft ? '<button data-a="finish">Mark as finished</button>' : ''}
     ${draft ? '<button data-a="export">Export as Word, EPUB, PDF…</button>' : '<button data-a="save">Share a copy</button><button data-a="reset">Start over from page one</button>'}
     <button data-a="delete" class="danger">Delete</button><button data-a="close" class="quiet">Close</button>`;
   menu.querySelector('.menu-head').prepend(coverEl(m));
@@ -189,6 +198,7 @@ function showMenu(id) {
     if (a === 'read') openItem(id, true);
     if (a === 'cover') changeCover(m, refreshLibrary);
     if (a === 'uncover') { await db.setCover(m, null); refreshLibrary(); }
+    if (a === 'finish') { markFinished(m); m.progress = 1; await db.putMeta(m); await refreshLibrary(); celebrate(m, true, finished.length); }
     if (a === 'party') celebrate(m, true);
     if (a === 'export') chooseExport(m);
     if (a === 'rename') {
@@ -196,10 +206,11 @@ function showMenu(id) {
       if (t && t.trim()) { m.title = t.trim(); await db.putMeta(m); refreshLibrary(); }
     }
     if (a === 'reset' && confirm('Start this book over? Your place and finished chapters are cleared. Notes stay.')) {
-      m.progress = 0; m.pos = null; m.page = 1; m.done = []; m.finished = false; m.chLabel = ''; await db.putMeta(m); refreshLibrary();
+      m.progress = 0; m.pos = null; m.page = 1; m.done = []; m.finishes = finishesOf(m); m.finished = false; m.chLabel = ''; await db.putMeta(m); refreshLibrary();
     }
     if (a === 'save') saveCopy(m);
-    if (a === 'delete' && confirm(`Delete "${m.title}" from this phone? Its notes go too.`)) { await db.remove(id); refreshLibrary(); }
+    const kept = !draft && finishesOf(m).length;
+    if (a === 'delete' && confirm(`Delete "${m.title}" from this phone? Its notes go too.${kept ? ' It stays in your finished count.' : ''}`)) { m.finishes = finishesOf(m); if (kept) await db.retire(m); else await db.remove(id); refreshLibrary(); }
   });
 }
 
@@ -235,10 +246,12 @@ $('#cover-input').addEventListener('change', async e => {
 
 /* ---- a book is done: its whole cover, big ---- */
 const daysSince = t => Math.max(1, Math.ceil((Date.now() - t) / 864e5));
-function celebrate(m, again = false) {
+function celebrate(m, again = false, place = 0) {
+  $('#toast').hidden = true;
   const n = m.type === 'pdf' ? m.pages : m.chapters, what = m.type === 'pdf' ? 'pages' : n === 1 ? 'chapter' : 'chapters';
   const days = m.finishedAt && m.started ? Math.max(1, Math.ceil((m.finishedAt - m.started) / 864e5)) : 0;
-  const line = [n > 1 && `${n} ${what}`, days && (days === 1 ? 'read in one day' : `read in ${days} days`)].filter(Boolean).join(', ');
+  const rank = again ? place : finished.filter(x => x.id !== m.id).length + 1;
+  const line = [rank && `Finished book number ${rank}`, n > 1 && `${n} ${what}`, days && (days === 1 ? 'read in one day' : `read in ${days} days`)].filter(Boolean).join(', ');
   showFinish(m, { head: 'You finished it!', line: line && line[0].toUpperCase() + line.slice(1), buttons: again ? [{ label: 'Close', primary: true }]
     : [{ label: 'Back to my books', primary: true, run: closeItem }, { label: 'Stay on this page' }] });
 }
@@ -246,6 +259,37 @@ function finishWriting(m) {
   m.wroteAt = Date.now(); db.putMeta(m);
   showFinish(m, { head: 'You wrote a book!', line: `${m.chapters} chapter${m.chapters === 1 ? '' : 's'}, ${m.words.toLocaleString('en')} words, ${daysSince(m.added)} day${daysSince(m.added) === 1 ? '' : 's'}`, buttons: [{ label: 'Export it', primary: true, run: () => chooseExport(m) }, { label: 'Keep writing' }] });
 }
+
+/* ---- every book you finished ---- */
+function openShelf() {
+  const year = new Date().getFullYear(), at = m => Math.max(...finishesOf(m)), n = finished.length;
+  const thisYear = finished.filter(m => new Date(at(m)).getFullYear() === year).length, month = finished.filter(m => { const d = new Date(at(m)); return d.getFullYear() === year && d.getMonth() === new Date().getMonth(); }).length;
+  $('.s-bao').innerHTML = bao('party'); $('.s-num').textContent = n.toLocaleString('en'); $('.s-word').textContent = n === 1 ? 'book finished' : 'books finished';
+  $('.s-more').textContent = `${thisYear} this year, ${month} this month`;
+  const list = $('#s-list'); list.textContent = '';
+  let group = null, grid;
+  for (const m of [...finished].sort((a, b) => at(b) - at(a))) {
+    const d = new Date(at(m)), label = d.toLocaleDateString('en', { month: 'long', year: 'numeric' });
+    if (label !== group) { group = label; const h = document.createElement('h2'); h.textContent = label; grid = document.createElement('div'); grid.className = 'grid'; list.append(h, grid); }
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'open';
+    const t = document.createElement('span'); t.className = 't'; t.textContent = m.title;
+    const s = document.createElement('span'); s.className = 'a'; const times = finishesOf(m).length;
+    s.textContent = d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) + (times > 1 ? `, read ${times} times` : '');
+    b.append(coverEl(m), t, s);
+    b.addEventListener('click', () => sheet(m.title, [
+      ['See the finished cover', () => celebrate(m, true)], !m.gone && ['Read it again', () => { showView('library'); openItem(m.id); }],
+      ['Take it off this shelf', async () => {
+        if (!confirm(`Take "${m.title}" out of your finished count?`)) return;
+        if (m.gone) await db.remove(m.id); else { m.finished = false; m.finishes = []; await db.putMeta(m); }
+        await refreshLibrary(); if (finished.length) openShelf(); else showView('library');
+      }, 'danger'],
+    ]));
+    grid.append(b);
+  }
+  showView('shelf'); $('#shelf').scrollTop = 0;
+}
+$('#btn-done').addEventListener('click', openShelf);
+$('#shelf').addEventListener('click', e => { if (e.target.closest('[data-sact]')) showView('library'); });
 
 async function saveCopy(m) {
   if (native) return native('shareBook', { id: m.id, file: m.fileName || `${m.title}.${m.type}` });
@@ -367,7 +411,8 @@ async function openItem(id, read = false) {
     meta.opened = Date.now();
     if (!meta.started || (!meta.progress && !meta.done?.length)) meta.started = Date.now();
     db.putMeta(meta);
-    if (meta.type === 'pdf') await openPdf(meta, blob);
+    if (meta.type === 'pdf' && meta.mode === 'text') await openPdfText(meta, blob);
+    else if (meta.type === 'pdf') await openPdf(meta, blob);
     else await openText(meta, blob);
     if (!native) history.pushState({ reading: id }, '');
   } catch (err) {
@@ -380,14 +425,14 @@ async function openItem(id, read = false) {
 }
 
 function showView(name) {
-  for (const v of ['library', 'reader', 'pdfview', 'write']) $('#' + v).hidden = v !== name;
+  for (const v of ['library', 'reader', 'pdfview', 'write', 'shelf']) $('#' + v).hidden = v !== name;
 }
 
 async function closeItem(fromPop = false) {
   if (!current) return;
   const c = current;
   if (c.kind === 'text') { ['#sel-bar', '#anno-pop', '#anno-edit'].forEach(s => { $(s).hidden = true; }); ttsStop(); $('#jump-back').hidden = true; $('#note-pop').hidden = true; backAnchor = null; savePosition(true); c.book.dispose(); $('#r-content').textContent = ''; closePanels(); }
-  if (c.kind === 'pdf') { savePdf(true); c.viewer.close(); }
+  if (c.kind === 'pdf') { clearTimeout(c.endTimer); $('#p-toc').hidden = true; $$('.scrim').forEach(s => s.remove()); savePdf(true); c.viewer.close(); }
   current = null;
   showView('library');
   if (!fromPop && history.state?.reading) history.back();
@@ -423,8 +468,8 @@ function applyReaderSettings() {
   }
 }
 
-async function openText(meta, blob) {
-  const book = await loadBook(blob, meta.type);
+async function openText(meta, blob, book) {
+  book = book || await loadBook(blob, meta.type);
   content.textContent = '';
   content.appendChild(book.root);
   const end = document.createElement('p');
@@ -455,6 +500,7 @@ async function openText(meta, blob) {
   renderNotes();
   updateNoteCount();
   $('#r-title').textContent = meta.title;
+  $('#r-pages').hidden = meta.type !== 'pdf';
   buildToc();
   applyReaderSettings();
   showView('reader');
@@ -537,7 +583,7 @@ function setupChapters() {
   current.chs = leaves;
   current.chapIn = { k: -1, since: 0 };
   current.pages = null; current.page = -1;
-  if (m.doneV !== 2) { m.done = []; m.finished = false; m.doneV = 2; }
+  if (m.doneV !== 2) { m.done = []; if (m.type !== 'pdf') m.finished = false; m.doneV = 2; }
   m.chapters = leaves.length;
   m.done = (m.done || []).filter(i => i < leaves.length);
   // first block of each chapter (chapter of any block = last chapter starting at or before it)
@@ -742,7 +788,7 @@ function markDone(list) {
   m.done.push(...fresh);
   const label = current.chs[fresh[fresh.length - 1]].label;
   if (m.done.length >= n && !m.finished) {
-    m.finished = true; m.finishedAt = Date.now();
+    markFinished(m);
     setTimeout(() => { if (current?.meta === m) celebrate(m); }, 700);
   } else {
     toast(`${label} done, ${m.done.length} of ${n}`, 2800, 'win'); haptic('success');
@@ -757,7 +803,7 @@ function checkChapterDone() {
   if (!current.chs?.length) { // no chapters: done when the last line has been on screen
     const m = current.meta, end = content.querySelector(':scope > .end-mark');
     if (m.finished || !end || end.getBoundingClientRect().top > scroller.clientHeight - 30 || now - current.openedAt < 8000) return;
-    m.finished = true; m.finishedAt = now; savePosition(true); celebrate(m);
+    markFinished(m); savePosition(true); celebrate(m);
     return;
   }
   if (paged()) {
@@ -1011,6 +1057,7 @@ $('#reader').addEventListener('click', e => {
     $$('#toc-list button').forEach((b, i) => b.classList.toggle('current', i === ci));
     $('#toc-list button.current')?.scrollIntoView({ block: 'center' });
   }
+  if (act === 'pages') showPdfPages();
   if (act === 'settings') { fillVoicePicker(); openPanel('#settings-panel'); }
   if (act === 'listen') { closePanels(); if (tts.on) ttsStop(); else ttsStart(); }
   if (act === 'notes') { if (!$('#notes-panel').hidden) closePanels(); else openNotesPanel(); }
@@ -1363,7 +1410,7 @@ const pdfViewer = new PdfViewer({
       const book = current, m = current.meta;
       if (n < total) { book.turned = true; clearTimeout(book.endTimer); } else if (book.turned && !m.finished && total > 1) { // stayed on the last page
         clearTimeout(book.endTimer);
-        book.endTimer = setTimeout(() => { if (current === book && m.page === total) { m.finished = true; m.finishedAt = Date.now(); savePdf(true); celebrate(m); } }, 2500);
+        book.endTimer = setTimeout(() => { if (current === book && m.page === total) { markFinished(m); savePdf(true); celebrate(m); } }, 2500);
       }
     }
   },
@@ -1373,12 +1420,82 @@ pdfViewer.onZoom = z => { $('#p-zoom').textContent = Math.round(z * 100) + '%'; 
 async function openPdf(meta, blob) {
   showView('pdfview');
   $('#p-title').textContent = meta.title;
-  current = { kind: 'pdf', meta, viewer: pdfViewer };
+  const me = current = { kind: 'pdf', meta, viewer: pdfViewer, blob, text: null };
+  $('#p-toc').hidden = true;
   const pages = await pdfViewer.open(blob, { page: meta.page || 1, zoom: meta.zoom || 1 });
   $('#p-zoom').textContent = Math.round(pdfViewer.zoom * 100) + '%';
   if (meta.pages !== pages) { meta.pages = pages; db.putMeta(meta); }
   $('#p-scroll').focus({ preventScroll: true });
+  me.reading = pdfText(meta, blob).then(t => { me.text = t; if (!$('#p-toc').hidden) fillPdfToc(); return t; }); // find the chapters while the pages are being looked at
+  me.reading.catch(err => console.warn('PDF text', err));
 }
+
+/* ---- a PDF as flowing text ---- */
+async function pdfText(meta, blob, onProgress) {
+  try { const kept = JSON.parse(await db.getText(meta.id) || 'null'); if (kept?.v === PDF_TEXT_V) return kept; } catch { /* work it out again */ }
+  const t = await readPdf(blob, onProgress);
+  db.putText(meta.id, JSON.stringify(t));
+  return t;
+}
+async function openPdfText(meta, blob) {
+  let t = await pdfText(meta, blob, (i, n) => { if (i % 8 === 0) $('#busy-text').textContent = `Reading page ${i} of ${n}…`; });
+  let why = t.poor === 'scan' ? 'This PDF is made of pictures, with no text inside.' : t.poor ? 'The letters inside this PDF are scrambled.' : '';
+  if (why && native && confirm(`${why} Your phone can read the words from the pages instead. It has ${meta.pages || 'many'} pages, so this can take a while. Start?`)) {
+    const langs = t.thai ? ['th-TH', 'en-US'] : [...new Set([...navigator.languages, 'en-US'])];
+    let stop = false; const b = $('#busy-stop'); b.hidden = false; b.onclick = () => { stop = true; b.hidden = true; };
+    try {
+      const r = await scanPdf(blob, page => native('scanPage', { id: meta.id, page, languages: langs }), (i, n) => { $('#busy-text').textContent = `Reading page ${i} of ${n}…`; return !stop; });
+      if (r?.paras.length) { t = r; db.putText(meta.id, JSON.stringify(t)); }
+      why = r ? 'No words were found in this PDF.' : 'Stopped.';
+    } finally { b.hidden = true; }
+  } else if (why && !native) why += ' It can only be shown as pages.'; else if (why) why = '';
+  if (!t.paras.length) { meta.mode = 'pages'; await openPdf(meta, blob); if (why) toast(why, 5000); return false; }
+  await openText(meta, blob, pdfBook(t));
+  return true;
+}
+// Both views keep the same place: every paragraph knows its page.
+async function showPdfText(listen) {
+  const { meta, blob } = current, page = meta.page || 1, at = meta.textPage === page ? meta.pos : null;
+  savePdf(true); $('#p-toc').hidden = true; $$('.scrim').forEach(s => s.remove());
+  busy(true, 'Reading the pages…');
+  try {
+    if (current.reading) { $('#busy-text').textContent = 'Reading the pages…'; await current.reading.catch(() => {}); }
+    if (current?.meta !== meta) return;
+    pdfViewer.close(); clearTimeout(current.endTimer);
+    meta.mode = 'text'; meta.pos = null;
+    if (!await openPdfText(meta, blob)) return;
+    if (at) restoreAnchor(at); else if (page > 1) { const b = current.blocks.findIndex(e => +e.dataset.page >= page); if (b > 0) restoreAnchor({ b, f: 0 }); }
+    updateProgressUI(); savePosition(true);
+    if (listen) ttsStart();
+  } catch (err) { console.error(err); toast(`Couldn't read this PDF as text: ${err.message || err}`, 5000); closeItem(); } finally { busy(false); }
+}
+async function showPdfPages() {
+  const { meta, blob } = current, b = current.blocks[getAnchor().b];
+  ttsStop(); savePosition(true); closePanels(); $('#sel-bar').hidden = true; $('#anno-pop').hidden = true; $('#jump-back').hidden = true;
+  meta.page = meta.textPage = +b?.dataset.page || meta.page || 1; meta.mode = 'pages';
+  content.textContent = '';
+  busy(true);
+  try { await openPdf(meta, blob); savePdf(true); } finally { busy(false); }
+}
+function fillPdfToc() {
+  const ol = $('#p-toc-list'), t = current.text; ol.textContent = '';
+  if (!t || !t.toc.length) { const li = document.createElement('li'); li.className = 'empty'; li.textContent = t?.poor ? 'Tap “Read as text” first, then the chapters show up here' : t ? 'No chapters found in this PDF' : 'Finding the chapters…'; ol.append(li); return; }
+  const now = t.toc.reduce((k, e, i) => (e.page <= (current.meta.page || 1) ? i : k), -1);
+  t.toc.forEach((e, i) => {
+    const li = document.createElement('li'); li.className = 'l' + Math.min(2, e.level);
+    const b = document.createElement('button'); b.type = 'button'; b.dataset.page = e.page; b.classList.toggle('current', i === now);
+    const s = document.createElement('span'); s.textContent = e.label; const n = document.createElement('small'); n.textContent = e.page;
+    b.append(s, n); li.append(b); ol.append(li);
+  });
+  ol.querySelector('.current')?.scrollIntoView({ block: 'center' });
+}
+function togglePdfToc() {
+  const open = $('#p-toc').hidden; $$('.scrim').forEach(s => s.remove()); $('#p-toc').hidden = !open;
+  if (!open) return;
+  const scrim = document.createElement('div'); scrim.className = 'scrim'; scrim.addEventListener('click', togglePdfToc); $('#pdfview').append(scrim);
+  fillPdfToc();
+}
+$('#p-toc-list').addEventListener('click', e => { const b = e.target.closest('[data-page]'); if (b) { togglePdfToc(); pdfViewer.goTo(+b.dataset.page); } });
 
 let pdfSaveTimer;
 function savePdf(now = false) {
@@ -1395,7 +1512,9 @@ $('#pdfview').addEventListener('click', e => {
   if (act === 'zoom-in') pdfViewer.onZoom(pdfViewer.setZoom(pdfViewer.zoom * 1.2));
   if (act === 'zoom-out') pdfViewer.onZoom(pdfViewer.setZoom(pdfViewer.zoom / 1.2));
   if (act === 'zoom-fit') pdfViewer.onZoom(pdfViewer.setZoom(1));
-  if (act === 'download') saveCopy(current.meta);
+  if (act === 'toc') togglePdfToc();
+  if (act === 'text') showPdfText();
+  if (act === 'listen') showPdfText(true);
 });
 document.addEventListener('keydown', e => {
   if (current?.kind !== 'pdf' || e.target.matches('input')) return;
@@ -1448,10 +1567,12 @@ onNative('import', async e => {
   await addFiles(files);
 });
 onNative('back', () => { // swipe from the left edge
-  if (closeFinish()) return;
+  if (closeQuote() || closeFinish()) return;
   if ($('.menu')) closeMenu();
   else if ($$('.panel').some(p => !p.hidden)) closePanels();
   else if (!$('#anno-edit').hidden) $('#anno-edit').hidden = true;
+  else if (!$('#p-toc').hidden) togglePdfToc();
+  else if (!$('#shelf').hidden) showView('library');
   else if (isWriting()) backWriting();
   else if (current) closeItem();
 });
@@ -1466,6 +1587,7 @@ initNotes({
   save: () => { if (current) db.putMeta(current.meta); },
   share: (blob, name) => shareBlob(blob, name),
   copy: text => (native ? native('copy', { text }) : navigator.clipboard.writeText(text)),
+  quote: q => showQuote(q, { share: (blob, name) => shareBlob(blob, name), toast }),
   chapterOf: el => { const i = tocOfBlock(current.blocks.indexOf(el)); return i >= 0 ? current.toc[i].label : ''; },
   jumpToEl: el => { backAnchor = getAnchor(); revealEl(el); scroller.scrollTop = blockTop(el) - scroller.clientHeight * 0.3; $('#jump-back').hidden = false; savePosition(); },
 });

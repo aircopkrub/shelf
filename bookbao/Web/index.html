@@ -36,6 +36,7 @@
   <header class="hero">
     <div class="lib-head">
       <h1>Bookbao</h1>
+      <button id="btn-done" class="done-count" type="button" hidden><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg><span></span></button>
       <button id="btn-search" class="round" type="button" aria-label="Search"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg></button>
     </div>
     <div class="hello">
@@ -110,6 +111,7 @@
   <header id="r-top" class="bar top">
     <button class="round" data-action="close" aria-label="Back to books"><svg class="ic" aria-hidden="true"><use href="#i-back"/></svg></button>
     <div class="bar-title" id="r-title"></div>
+    <button class="btn small r-pages" id="r-pages" type="button" data-action="pages" hidden>See the pages</button>
   </header>
 
   <footer id="r-bottom" class="bar bottom">
@@ -171,7 +173,7 @@
       <button class="sb-dot c-green" data-color="green" aria-label="Green"></button>
       <button class="sb-dot c-pink" data-color="pink" aria-label="Pink"></button>
       <button class="sb-dot c-blue" data-color="blue" aria-label="Blue"></button>
-      <span class="sp"></span>
+      <button class="btn primary ap-quote-btn" data-act="quote"><svg class="ic" aria-hidden="true"><use href="#i-share"/></svg> Make a picture</button>
       <button class="btn small" data-act="edit">Edit</button>
       <button class="btn small danger" data-act="delete">Delete</button>
       <button class="btn small" data-act="close">Close</button>
@@ -231,10 +233,25 @@
   <header class="bar top always">
     <button class="round" data-action="close" aria-label="Back to books"><svg class="ic" aria-hidden="true"><use href="#i-back"/></svg></button>
     <div class="bar-title" id="p-title"></div>
-    <button class="round" data-action="download" aria-label="Share a copy"><svg class="ic" aria-hidden="true"><use href="#i-share"/></svg></button>
+    <button class="round" data-action="listen" aria-label="Listen"><svg class="ic" aria-hidden="true"><use href="#i-listen"/></svg></button>
+    <button class="round" data-action="toc" aria-label="Contents"><svg class="ic" aria-hidden="true"><use href="#i-list"/></svg></button>
   </header>
+  <button class="p-text" type="button" data-action="text"><svg class="ic" aria-hidden="true"><use href="#i-text"/></svg> Read as text</button>
+  <aside id="p-toc" class="panel side" hidden>
+    <div class="panel-head"><b>Contents</b><button class="round sm" data-action="toc" aria-label="Close"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button></div>
+    <ol id="p-toc-list" class="toc-list"></ol>
+  </aside>
   <div class="zoom"><button data-action="zoom-out" aria-label="Zoom out"><svg class="ic" aria-hidden="true"><use href="#i-minus"/></svg></button><button data-action="zoom-fit" id="p-zoom" aria-label="Fit width">100%</button><button data-action="zoom-in" aria-label="Zoom in"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg></button></div>
   <div class="p-pageno" id="p-pageno"></div>
+</section>
+
+<!-- ================= FINISHED SHELF ================= -->
+<section id="shelf" class="view" hidden>
+  <header class="s-top"><button class="round" data-sact="back" aria-label="Back to books"><svg class="ic" aria-hidden="true"><use href="#i-back"/></svg></button></header>
+  <div class="s-body">
+    <div class="s-hero"><div class="s-bao"></div><p class="s-num"></p><p class="s-word"></p><p class="s-more"></p></div>
+    <div id="s-list"></div>
+  </div>
 </section>
 
 <!-- ================= WRITING ================= -->
@@ -273,7 +290,7 @@
 
 <div id="toast" class="toast" hidden></div>
 <div id="share-ready" class="share-ready" hidden><button class="btn primary" type="button">Share <span></span></button><button class="btn" type="button" data-x aria-label="Close"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button></div>
-<div id="busy" class="busy" hidden><div class="busy-bao"></div><span id="busy-text">Opening…</span></div>
+<div id="busy" class="busy" hidden><div class="busy-bao"></div><span id="busy-text">Opening…</span><button id="busy-stop" class="btn" type="button" hidden>Stop</button></div>
 
 <script src="vendor/jszip.min.js"></script>
 <script type="module" src="app.js"></script>

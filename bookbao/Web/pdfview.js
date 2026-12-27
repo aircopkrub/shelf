@@ -20,9 +20,12 @@ function docOptions(data) {
   };
 }
 
-export async function pdfThumbnail(blob, width = 300) {
-  const lib = await pdfjs();
-  const doc = await lib.getDocument(docOptions(new Uint8Array(await blob.arrayBuffer()))).promise;
+export async function openPdfDoc(blob) {
+  return (await pdfjs()).getDocument(docOptions(new Uint8Array(await blob.arrayBuffer()))).promise;
+}
+
+export async function pdfThumbnail(blob, width = 800) {
+  const doc = await openPdfDoc(blob);
   try {
     const page = await doc.getPage(1);
     const vp0 = page.getViewport({ scale: 1 });
@@ -52,8 +55,7 @@ export class PdfViewer {
   }
 
   async open(blob, { page = 1, zoom = 1 } = {}) {
-    const lib = await pdfjs();
-    this.doc = await lib.getDocument(docOptions(new Uint8Array(await blob.arrayBuffer()))).promise;
+    this.doc = await openPdfDoc(blob);
     this.zoom = zoom;
     const first = await this.doc.getPage(1);
     const vp = first.getViewport({ scale: 1 });

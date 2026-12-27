@@ -47,3 +47,7 @@ with zipfile.ZipFile(f'{out}/ต้นฉบับ.docx', 'w', zipfile.ZIP_DEFLA
     z.writestr('[Content_Types].xml', '<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>')
     z.writestr('_rels/.rels', '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>')
     z.writestr('word/document.xml', f'<?xml version="1.0" encoding="UTF-8"?><w:document xmlns:w="{W}"><w:body>' + ''.join(f'<w:p><w:r><w:t>{html.escape(t)}</w:t></w:r></w:p>' for i in range(3) for t in [f'บทที่ {i + 1}'] + P) + '</w:body></w:document>')
+
+import os, shutil
+for f in os.scandir(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'pdf')):  # real files: text with chapters, a scan, and one saved by an iPhone with scrambled Thai
+    shutil.copy(f.path, out)

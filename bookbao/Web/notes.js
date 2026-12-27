@@ -9,6 +9,7 @@ const SNIP = 30;
 let C;                 // context from app.js
 let selRange = null;   // range the toolbar acts on
 let filter = 'all';
+let tapped = { id: '', at: 0, timer: 0 };
 
 export function initNotes(ctx) {
   C = ctx;
@@ -175,7 +176,7 @@ function create(range, props) {
   if (r) wrap(n, r);
   C.save();
   updateCount();
-  if (props.kind === 'hl' && !props.comment) C.toast('Highlighted');
+  if (props.kind === 'hl' && !props.comment) C.toast('Highlighted. Double tap it to make a picture.');
   return n;
 }
 function update(n) {
@@ -199,8 +200,14 @@ export function handleTap(e) {
   const m = e.target.closest('#r-content mark[data-id]');
   if (!m || !window.getSelection().isCollapsed) return false;
   const n = byId(m.dataset.id); if (!n) return false;
-  showPop(n);
+  clearTimeout(tapped.timer);
+  if (tapped.id === n.id && Date.now() - tapped.at < 380) { tapped.id = ''; makeQuote(n); return true; } // double tap: a picture to share
+  tapped = { id: n.id, at: Date.now(), timer: setTimeout(() => { if (C.cur() && byId(n.id)) { $('#toast').hidden = true; showPop(n); } }, 300) };
   return true;
+}
+function makeQuote(n) {
+  $('#anno-pop').hidden = true; clearSelection();
+  C.quote({ text: n.text, title: C.cur().meta.title, author: C.cur().meta.author || '' });
 }
 const kindLabel = n => n.kind === 'edit' ? 'Suggested edit' : n.comment ? 'Comment' : 'Highlight';
 function showPop(n) {
@@ -222,6 +229,7 @@ function onPopClick(e) {
   e.stopPropagation();
   const p = $('#anno-pop'), n = byId(p.dataset.id);
   if (b.dataset.act === 'close' || !n) { p.hidden = true; return; }
+  if (b.dataset.act === 'quote') { makeQuote(n); return; }
   if (b.dataset.color) { n.color = b.dataset.color; n.hl = true; update(n); showPop(n); return; }
   if (b.dataset.act === 'edit') { p.hidden = true; openEditor({ mode: n.kind === 'edit' ? 'edit' : 'comment', note: n }); return; }
   if (b.dataset.act === 'delete') { if (confirm('Delete this note?')) { remove(n.id); p.hidden = true; } return; }

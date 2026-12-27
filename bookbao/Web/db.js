@@ -53,11 +53,16 @@ const web = {
   putFile: (id, blob) => tx('files', 'readwrite', s => s.put(blob, id)),
   create: (meta, blob) => web.add(meta, blob),
   async setCover(m, blob) { if (blob) m.ownCover = blob; else delete m.ownCover; m.coverAt = blob ? Date.now() : 0; urls.delete(m.id); await web.putMeta(m); },
+  getText: async id => tx('files', 'readonly', s => s.get(`${id}-text`)),
+  putText: (id, json) => tx('files', 'readwrite', s => s.put(json, `${id}-text`)),
+  // a finished book leaves its cover and its place in the count behind
+  async retire(m) { await tx('files', 'readwrite', s => s.delete(m.id)); await tx('files', 'readwrite', s => s.delete(`${m.id}-text`)); await web.putMeta({ ...m, gone: true, notes: [] }); },
   async remove(id) {
     const d = await open();
     return new Promise((resolve, reject) => {
       const t = d.transaction(['meta', 'files'], 'readwrite');
       t.objectStore('files').delete(id);
+      t.objectStore('files').delete(`${id}-text`);
       t.objectStore('meta').delete(id);
       t.oncomplete = () => resolve();
       t.onerror = () => reject(t.error);
@@ -78,6 +83,10 @@ const app = {
   // books written in the app
   create: async (meta, blob) => native('newBook', { id: meta.id, json: JSON.stringify(meta), text: await blob.text() }),
   putFile: async (id, blob) => native('saveBook', { id, text: await blob.text() }),
+  // the words of a PDF, worked out once
+  getText: async id => { const r = await fetch(`_book/${id}-text`); return r.ok ? r.text() : null; },
+  putText: (id, json) => native('putText', { id, text: json }),
+  async retire(m) { await app.putMeta({ ...m, gone: true, notes: [] }); await native('retireBook', { id: m.id }); },
   // a cover the reader chose sits beside the book's own, so the original can come back
   async setCover(m, blob) {
     await native('setCover', { id: m.id, data: blob ? await toBase64(blob) : '' });

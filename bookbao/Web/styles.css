@@ -392,6 +392,28 @@ body:is([data-theme="dark"], [data-theme="black"]) .notes-filter .chip.active:no
 @keyframes rain { 0% { opacity: 1; } 85% { opacity: 1; } 100% { transform: translate(var(--drift), 108vh) rotate(var(--turn)); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .finish, .fin-book, .fin-bao { animation: none; } .fin-rain, .fin-shine { display: none; } }
 
+/* ---------- finished shelf ---------- */
+.done-count { margin-left: auto; margin-right: 10px; display: flex; align-items: center; gap: 6px; border: 0; border-radius: 999px; background: var(--cloud); color: var(--win); font-weight: 500; font-size: 15px; height: 46px; padding: 0 16px 0 12px; } .done-count .ic { width: 20px; height: 20px; stroke-width: 3; }
+#shelf { background: var(--sky); overflow-y: auto; -webkit-overflow-scrolling: touch; }
+.s-top { position: sticky; top: 0; z-index: 3; padding: calc(var(--safe-top) + 6px) 14px 0; height: 0; }
+.s-hero { text-align: center; padding: calc(var(--safe-top) + 14px) 20px 24px; } .s-bao { width: 150px; margin: 0 auto; } .s-hero p { margin: 0; } .s-num { font-size: 84px; font-weight: 600; line-height: 1.05; letter-spacing: -.03em; } .s-word { font-size: 21px; font-weight: 500; } .s-hero .s-more { margin-top: 4px; }
+#s-list { background: var(--bg); border-radius: 30px 30px 0 0; min-height: 60vh; padding: 6px 20px calc(var(--safe-bottom) + 30px); } #s-list > * { max-width: 720px; margin-left: auto; margin-right: auto; } #s-list h2 { font-size: 18px; font-weight: 500; margin-top: 20px; margin-bottom: 12px; } #s-list .a { margin-top: 2px; }
+
+/* ---------- PDF: chapters and text ---------- */
+.p-text { position: fixed; z-index: 30; left: 50%; transform: translateX(-50%); bottom: calc(var(--safe-bottom) + 70px); display: flex; align-items: center; gap: 8px; border: 0; border-radius: 999px; background: var(--mango); color: var(--ink); font-weight: 500; font-size: 17px; padding: 12px 20px 12px 16px; box-shadow: 0 6px 20px rgba(160,95,0,.3); white-space: nowrap; }
+.p-text:active { transform: translateX(-50%) scale(.96); } #p-toc small { color: var(--muted); font-size: 14px; } .toc-list .empty { list-style: none; }
+.r-pages { background: var(--cloud); flex: none; }
+
+/* ---------- quote pictures ---------- */
+.r-content mark.nt { touch-action: manipulation; }
+.ap-quote-btn { order: 9; flex: 1 0 100%; display: flex; align-items: center; justify-content: center; gap: 8px; }
+.quote { position: fixed; inset: 0; z-index: 89; background: var(--panel); color: var(--fg); display: flex; flex-direction: column; align-items: center; gap: 14px; padding: calc(var(--safe-top) + 12px) 20px calc(var(--safe-bottom) + 16px); animation: fade .18s; }
+.quote header { width: 100%; display: flex; align-items: center; justify-content: space-between; font-size: 20px; } .quote header .round { background: var(--cloud); }
+.q-stage { flex: 1; min-height: 0; width: 100%; display: flex; align-items: center; justify-content: center; } .q-stage canvas { max-width: 100%; max-height: 100%; border-radius: 18px; box-shadow: 0 10px 34px rgba(20,45,80,.24); }
+.q-colors { display: flex; gap: 11px; } .q-colors button { width: 42px; height: 42px; border-radius: 50%; border: 3px solid var(--cloud); padding: 0; background: radial-gradient(circle at 80% 100%, var(--b) 0 45%, transparent 46%) var(--c); box-shadow: 0 1px 5px rgba(20,45,80,.25); } .q-colors .on { box-shadow: 0 0 0 3px var(--mango); }
+.q-shapes { display: flex; gap: 8px; } .q-shapes .chip { border: 0; border-radius: 999px; min-height: 42px; padding: 8px 22px; background: var(--cloud); } .q-shapes .chip.active { background: var(--ink); color: #fff; } body:is([data-theme="dark"], [data-theme="black"]) .q-shapes .chip.active { background: var(--fg); color: #14202f; }
+.quote > .btn { display: flex; align-items: center; justify-content: center; gap: 8px; width: min(100%, 420px); min-height: 54px; font-size: 18px; }
+
 /* ---------- messages ---------- */
 .toast { position: fixed; left: 50%; bottom: calc(var(--safe-bottom) + 88px); transform: translateX(-50%); z-index: 90; background: var(--ink); color: #fff; padding: 13px 20px; border-radius: 22px; max-width: 88vw; width: max-content; text-align: center; white-space: pre-line; box-shadow: 0 6px 20px rgba(10,25,50,.3); animation: pop .3s cubic-bezier(.2,1.4,.4,1); }
 .toast.win { background: #b9ecc9; color: #123f27; font-weight: 500; }
