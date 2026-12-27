@@ -56,11 +56,11 @@ find "$(dirname "$DOCS")/tmp/share" -type f -exec cp {} shots/ \; 2>/dev/null ||
 
 # does it always start? Open it again and again, the way people do
 bad=0
-for i in $(seq 1 15); do
+for i in $(seq 1 40); do
   xcrun simctl terminate "$DEV" $ID 2>/dev/null || true
-  xcrun simctl launch "$DEV" $ID >/dev/null
-  sleep 3
+  SIMCTL_CHILD_BAO_JS="$H card('Lighthouse');return 1" xcrun simctl launch "$DEV" $ID >/dev/null # with a book just opening when it is closed
+  sleep $((2 + i % 2))
   xcrun simctl spawn "$DEV" launchctl list 2>/dev/null | grep -q "$ID" || { bad=$((bad + 1)); echo "start $i: the app closed itself"; }
 done
-echo "starts that failed: $bad of 15"
+echo "starts that failed: $bad of 40"
 cp ~/Library/Logs/DiagnosticReports/Bookbao* shots/ 2>/dev/null && echo "crash reports kept" || true

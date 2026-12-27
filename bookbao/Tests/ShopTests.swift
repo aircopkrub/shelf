@@ -5,17 +5,22 @@ import XCTest
 /// Buys, forgets and refunds the unlock in Apple's pretend shop. No real money.
 @MainActor
 final class ShopTests: XCTestCase {
-    private func session() throws -> SKTestSession {
+    /// A clean shop. Clearing an earlier test's purchase takes the phone a moment, so wait until it is really gone.
+    private func session() async throws -> SKTestSession {
         let file = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Config/Bookbao.storekit")
         let s = try SKTestSession(contentsOf: file)
         s.resetToDefaultState()
         s.clearTransactions()
         s.disableDialogs = true
+        let probe = Shop()
+        await probe.check()
+        for _ in 0 ..< 40 where probe.owned { try await Task.sleep(for: .milliseconds(250)); await probe.check() }
+        XCTAssertFalse(probe.owned, "an earlier test's purchase is still there")
         return s
     }
 
     func testBuyingUnlocksAndStaysUnlocked() async throws {
-        let s = try session()
+        let s = try await session()
         let shop = Shop()
         await shop.load()
         XCTAssertFalse(shop.owned)
@@ -31,7 +36,7 @@ final class ShopTests: XCTestCase {
     }
 
     func testRefundLocksAgain() async throws {
-        let s = try session()
+        let s = try await session()
         let shop = Shop()
         await shop.buy()
         XCTAssertTrue(shop.owned)
@@ -42,12 +47,15 @@ final class ShopTests: XCTestCase {
     }
 
     func testFailedPaymentUnlocksNothing() async throws {
-        let s = try session()
+        let s = try await session()
         let shop = Shop()
         await shop.load()
+        XCTAssertFalse(shop.owned, "owned before paying")
         s.failTransactionsEnabled = true
         let result = await shop.buy()
         XCTAssertNotEqual(result, "bought")
-        XCTAssertFalse(shop.owned)
+        XCTAssertFalse(shop.owned, "a failed payment unlocked the app")
+        await shop.check()
+        XCTAssertFalse(shop.owned, "a failed payment left a purchase behind")
     }
 }
