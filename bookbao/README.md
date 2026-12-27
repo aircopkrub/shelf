@@ -1,0 +1,35 @@
+# Bookbao
+
+A friendly, ad-free book reader for iPhone. Reads EPUB, Word, text and PDF files. Books stay on the phone and it works with no internet. It grew out of the Shelf web app, which is unchanged on the `gh-pages` branch.
+
+## Put it on your iPhone
+
+Needs a Mac with Xcode 26 or later. The paid Apple account is not needed.
+
+1. Open `bookbao/Bookbao.xcodeproj`.
+2. In Xcode, Settings, Accounts, add your Apple Account.
+3. Click the blue Bookbao icon in the left list, then Signing & Capabilities, and choose your name as the Team.
+4. Plug in the iPhone, choose it at the top of the window, and press Run (Cmd+R). The first time, the phone asks you to turn on Developer Mode and to trust yourself in Settings, General, VPN & Device Management.
+
+With a free Apple Account the app stops opening after 7 days. Press Run again to renew it. Your books stay, as long as you don't delete the app.
+
+To just look at it, choose any iPhone simulator at the top and press Run.
+
+## Getting books in
+
+- **Add a book** in the app
+- Share or "Open in" from LINE, Mail or Files, then choose Bookbao
+- Files app, On My iPhone, Bookbao: files put here move into the app
+
+## How it's made
+
+| Folder | What it is |
+| --- | --- |
+| `App` | The iPhone side (Swift): book storage, file picking, sharing, reading aloud with the screen locked, haptics |
+| `Web` | The screens and the reading engine from Shelf. `bao.js` draws Bao |
+| `Config` | App id and file types |
+| `tools` | `project.py` writes the Xcode project, `samples.py` makes sample books, `simulator.sh` takes the pictures |
+
+The screens also run in a normal browser for quick checks: `python3 -m http.server` inside `Web`.
+
+Each push to a `claude/` branch builds the app on GitHub and keeps simulator pictures with the run.

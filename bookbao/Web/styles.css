@@ -76,7 +76,7 @@ b, strong { font-weight: 500; }
 .c-bar i { display: block; height: 100%; min-width: 8px; border-radius: 8px; background: var(--mango); }
 .c-pct { font-size: 14px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .c-go { width: 50px; height: 50px; border-radius: 50%; background: var(--mango); color: var(--ink); display: grid; place-items: center; flex: none; }
-.lib-body { background: var(--bg); border-radius: 32px 32px 0 0; margin-top: 26px; padding: 22px 20px calc(var(--safe-bottom) + 120px); min-height: calc(100vh - 210px); }
+.lib-body { background: var(--bg); border-radius: 32px 32px 0 0; margin-top: 26px; padding: 22px 20px calc(var(--safe-bottom) + 120px); min-height: calc(100vh - 180px); }
 .lib-body > * { max-width: 720px; margin-left: auto; margin-right: auto; }
 .hero:has(#continue[hidden]) + .lib-body { margin-top: 0; }
 #library.searching .hero .hello, #library.searching .hero .continue, #library.searching .lib-tools { display: none !important; }
