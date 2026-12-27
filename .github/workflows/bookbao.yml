@@ -21,6 +21,13 @@ jobs:
             -derivedDataPath build CODE_SIGNING_ALLOWED=NO build | tee build.log | grep -E 'error:|warning:|BUILD'
       - name: Run and take pictures
         run: bash bookbao/tools/simulator.sh
+      - name: Buy the unlock in Apple's pretend shop
+        if: always()
+        run: |
+          set -o pipefail
+          cd bookbao
+          DEV=$(xcrun simctl list devices booted -j | python3 -c "import json,sys; print([x['udid'] for v in json.load(sys.stdin)['devices'].values() for x in v][0])")
+          xcodebuild -project Bookbao.xcodeproj -scheme Bookbao -destination "id=$DEV" -derivedDataPath build CODE_SIGNING_ALLOWED=NO test | tee test.log | grep -E "error:|Test Case|PRICE|TEST"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -28,3 +35,4 @@ jobs:
           path: |
             bookbao/shots
             bookbao/build.log
+            bookbao/test.log

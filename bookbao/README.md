@@ -21,6 +21,14 @@ To just look at it, choose any iPhone simulator at the top and press Run.
 - Share or "Open in" from LINE, Mail or Files, then choose Bookbao
 - Files app, On My iPhone, Bookbao: files put here move into the app
 
+## PDFs
+
+A PDF opens as pages. **Read as text** turns it into a normal book with chapters, Listen, Look and Notes. Scans, and PDFs whose letters are scrambled inside, are read off the page pictures on the phone (`App/TextScanner.swift`).
+
+## Selling it
+
+Free for 5 books at a time (`FREE_BOOKS` in `Web/upgrade.js`); one payment takes the limit away. Books written in the app don't count. Running from Xcode uses a pretend shop (`Config/Bookbao.storekit`), so the button can be tried without paying. Before the App Store: create a non-consumable product with the id `com.aircopkrub.bookbao.unlimited` in App Store Connect, sign the Paid Apps agreement and join the Small Business Program.
+
 ## Writing a book
 
 Tap **Write**. Add chapters, change the cover, then Export: Word, EPUB, PDF (A5) or plain text. The writing is kept only on this phone, so export a copy now and then.

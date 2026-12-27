@@ -1,0 +1,20 @@
+{
+  "identifier" : "5B0A4C1D",
+  "nonRenewingSubscriptions" : [],
+  "products" : [
+    {
+      "displayPrice" : "199",
+      "familyShareable" : false,
+      "internalID" : "5B0A4C1E",
+      "localizations" : [
+        { "description" : "Keep as many books as you like. Pay once.", "displayName" : "Unlimited books", "locale" : "en_US" }
+      ],
+      "productID" : "com.aircopkrub.bookbao.unlimited",
+      "referenceName" : "Unlimited books",
+      "type" : "NonConsumable"
+    }
+  ],
+  "settings" : { "_locale" : "en_US", "_storefront" : "THA" },
+  "subscriptionGroups" : [],
+  "version" : { "major" : 3, "minor" : 0 }
+}

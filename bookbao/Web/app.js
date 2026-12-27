@@ -7,6 +7,7 @@ import { native, haptic, onNative, toBase64 } from './native.js';
 import { bao, hop } from './bao.js';
 import { detectType, baseName, readMeta, loadBook } from './formats.js';
 import { readPdf, scanPdf, pdfBook, PDF_TEXT_V } from './pdftext.js';
+import { initShop, shopKnown, roomFor, shelfLine, unlimited, showUpgrade, closeUpgrade } from './upgrade.js';
 import { showQuote, closeQuote } from './quote.js';
 import { PdfViewer, pdfThumbnail } from './pdfview.js';
 import { initNotes, renderAll as renderNotes, handleTap as noteTap, openNotesPanel, updateCount as updateNoteCount } from './notes.js';
@@ -59,6 +60,7 @@ async function refreshLibrary() {
   renderGrid();
   renderHello();
   const total = items.reduce((n, m) => n + (m.size || 0), 0);
+  $('#btn-unlock').hidden = unlimited(); $('#btn-unlock span').textContent = shelfLine(items);
   $('#storage-info').textContent = items.length ? `${items.length} file${items.length === 1 ? '' : 's'}, ${fmtSize(total)}. Kept only on this phone. Bookbao ${APP_VERSION}` : `Bookbao ${APP_VERSION}`;
 }
 
@@ -340,7 +342,7 @@ $('#sort').value = localStorage.getItem('reader-sort') || 'recent';
 /* ---------- adding files ---------- */
 // iOS Files greys out .epub/.docx for some type filters, so let every file be picked there and validate after.
 if (IS_IOS) $('#file-input').removeAttribute('accept');
-const pick = () => { if (native) native('pick'); else $('#file-input').click(); };
+const pick = async () => { await shopKnown(); if (!roomFor(items)) return showUpgrade();  if (native) native('pick'); else $('#file-input').click(); };
 $('#btn-add').addEventListener('click', pick);
 $('#btn-write').addEventListener('click', () => newBook().catch(err => { console.error(err); toast('Could not start a book', 4000); }));
 $('#file-input').addEventListener('change', e => { addFiles([...e.target.files]); e.target.value = ''; });
@@ -355,7 +357,9 @@ window.addEventListener('drop', e => {
 });
 
 async function addFiles(files) {
-  let added = 0, lastType = null;
+  await shopKnown();
+  let added = 0, lastType = null, room = roomFor(items);
+  const over = []; // no room on the free shelf; they stay where they are
   const errors = [];
   for (const file of files) {
     busy(true, `Adding ${file.name}…`);
@@ -363,6 +367,7 @@ async function addFiles(files) {
       const type = detectType(file);
       const dup = items.find(m => m.fileName === file.name && m.size === file.size);
       if (dup) { errors.push(`${file.name} is already here`); if (native) native('dropImport', { token: file.token, done: true }); continue; }
+      if (added >= room) { over.push(file); continue; }
       const meta = { id: uid(), type, fileName: file.name, size: file.size, added: Date.now(), opened: 0, progress: 0, title: baseName(file.name), author: '' };
       if (type === 'pdf') {
         try {
@@ -393,7 +398,13 @@ async function addFiles(files) {
     await refreshLibrary();
   }
   if (errors.length) toast(errors.join('\n'), 5000);
-  else if (added) { toast(added > 1 ? `Added ${added} books` : 'Added'); haptic('success'); }
+  if (over.length) {
+    // files left in the Bookbao folder come back at every start: explain once, then only remind
+    const names = over.map(f => f.name).sort().join('\n'), again = localStorage.getItem('over') === names;
+    localStorage.setItem('over', names);
+    if (again) toast(`${over.length === 1 ? 'One book is' : `${over.length} books are`} waiting for room on your shelf`, 4000);
+    else showUpgrade({ waiting: over.length, then: () => addFiles(over) });
+  } else if (errors.length) { /* said above */ } else if (added) { toast(added > 1 ? `Added ${added} books` : 'Added'); haptic('success'); }
 }
 
 /* ================= open / close ================= */
@@ -1567,7 +1578,7 @@ onNative('import', async e => {
   await addFiles(files);
 });
 onNative('back', () => { // swipe from the left edge
-  if (closeQuote() || closeFinish()) return;
+  if (closeQuote() || closeUpgrade() || closeFinish()) return;
   if ($('.menu')) closeMenu();
   else if ($$('.panel').some(p => !p.hidden)) closePanels();
   else if (!$('#anno-edit').hidden) $('#anno-edit').hidden = true;
@@ -1576,6 +1587,8 @@ onNative('back', () => { // swipe from the left edge
   else if (isWriting()) backWriting();
   else if (current) closeItem();
 });
+$('#btn-unlock').addEventListener('click', () => showUpgrade({ full: !roomFor(items) }));
+initShop({ toast, changed: refreshLibrary });
 refreshLibrary().then(() => { if (native) { loadVoices(); native('ready'); } });
 if (native) document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') loadVoices(); });
 initWriting({ settings, saveSettings, toast, busy, sheet, showView, changeCover, finishWriting, share: (blob, name) => shareBlob(blob, name), refresh: () => { showTab('write'); return refreshLibrary(); }, read: id => openItem(id, true) });

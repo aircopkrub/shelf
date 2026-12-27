@@ -10,6 +10,7 @@ final class Reader: NSObject, ObservableObject {
 
     let store = Store()
     let speaker = Speaker()
+    let shop = Shop()
     private(set) var web: WKWebView!
     private var pages: PageFiles!
     private var ready = false
@@ -37,6 +38,7 @@ final class Reader: NSObject, ObservableObject {
         edge.edges = .left
         web.addGestureRecognizer(edge)
         speaker.send = { [weak self] in self?.send($0) }
+        shop.send = { [weak self] in self?.send($0) }
         load()
     }
 
@@ -146,6 +148,9 @@ final class Reader: NSObject, ObservableObject {
         case "putText": try store.putText(id, text: a["text"] as? String ?? "")
         case "retireBook": store.retire(id)
         case "setCover": try store.setCover(id, Data(base64Encoded: a["data"] as? String ?? ""))
+        case "shopLoad": Task { await shop.load() }
+        case "shopBuy": Task { await shop.buy() }
+        case "shopRestore": Task { await shop.restore() }
         case "pdf": makePdf(a)
         case "removeBook": store.remove(id)
         case "dropImport": store.drop(token, done: a["done"] as? Bool ?? false)
