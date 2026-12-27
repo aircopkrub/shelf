@@ -329,7 +329,8 @@ body:is([data-theme="light"], [data-theme="sepia"], [data-theme="green"]) .panel
 .pg-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 44px; margin-bottom: 7vh; font-size: 14px; line-height: 1.4; }
 .pg-head .pg-prev { border: 0; background-color: var(--panel) !important; color: var(--muted) !important; border-radius: 999px; padding: 9px 16px; max-width: 72%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pg-head .pg-num { margin-left: auto; color: var(--muted) !important; font-variant-numeric: tabular-nums; }
-.pg-end { min-height: 66vh; display: flex; flex-direction: column; align-items: center; padding-top: 2.6em; text-align: center; font-size: 16px; line-height: 1.45; text-indent: 0; }
+.r-content.paged { padding-bottom: calc(var(--safe-bottom) + 20px); }
+.pg-end { min-height: 80vh; display: flex; flex-direction: column; align-items: center; padding-top: 2.6em; text-align: center; font-size: 16px; line-height: 1.45; text-indent: 0; }
 .pg-end .pg-bao { width: 150px; border: 0; padding: 0; } .pg-end .pg-bao svg { margin: 0; max-height: none; width: 150px; }
 .pg-end .pg-done { margin-top: 10px; font-size: 20px; font-weight: 500; text-wrap: balance; }
 .pg-end .pg-next { margin-top: 1.5em; width: min(100%, 420px); border: 0; background-color: var(--mango) !important; color: var(--ink) !important; border-radius: 26px; padding: 15px 22px; display: flex; flex-direction: column; text-align: left; }

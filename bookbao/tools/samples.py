@@ -28,3 +28,20 @@ book('light', 'The Lighthouse Keeper’s Lamp', 'Sample', [f'Chapter {i + 1}' fo
 book('moon', 'พระจันทร์ในถ้วยชา', 'ตัวอย่าง', th(['น้ำเดือด', 'ใบชาใบสุดท้าย', 'คืนเดือนเพ็ญ']), P)
 book('train', 'Last Train to Nakhon', 'Sample', [f'Chapter {i + 1}' for i in range(8)], E_)
 open(f'{out}/บันทึกนักเดินทาง.txt', 'w').write('\n\n'.join(f'บทที่ {i + 1}\n\n' + '\n\n'.join(P) for i in range(4)))
+
+def pdf(path, pages):
+    objs = ['<</Type/Catalog/Pages 2 0 R>>', f'<</Type/Pages/Count {pages}/Kids[{" ".join(f"{4 + 2 * i} 0 R" for i in range(pages))}]>>', '<</Type/Font/Subtype/Type1/BaseFont/Helvetica-Bold>>']
+    for i in range(pages):
+        c = f'1 .85 .5 rg 0 0 420 595 re f .12 .18 .29 rg BT /F 34 Tf 40 500 Td (Sample PDF) Tj 0 -50 Td (Page {i + 1}) Tj ET'
+        objs += [f'<</Type/Page/Parent 2 0 R/MediaBox[0 0 420 595]/Resources<</Font<</F 3 0 R>>>>/Contents {5 + 2 * i} 0 R>>', f'<</Length {len(c)}>>stream\n{c}\nendstream']
+    b, off = b'%PDF-1.4\n', []
+    for n, o in enumerate(objs): off.append(len(b)); b += f'{n + 1} 0 obj{o}endobj\n'.encode()
+    x = len(b); b += f'xref\n0 {len(objs) + 1}\n0000000000 65535 f \n'.encode() + b''.join(f'{o:010} 00000 n \n'.encode() for o in off)
+    open(path, 'wb').write(b + f'trailer<</Size {len(objs) + 1}/Root 1 0 R>>\nstartxref\n{x}\n%%EOF'.encode())
+pdf(f'{out}/sample.pdf', 5)
+
+W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main'
+with zipfile.ZipFile(f'{out}/ต้นฉบับ.docx', 'w', zipfile.ZIP_DEFLATED) as z:
+    z.writestr('[Content_Types].xml', '<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>')
+    z.writestr('_rels/.rels', '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>')
+    z.writestr('word/document.xml', f'<?xml version="1.0" encoding="UTF-8"?><w:document xmlns:w="{W}"><w:body>' + ''.join(f'<w:p><w:r><w:t>{html.escape(t)}</w:t></w:r></w:p>' for i in range(3) for t in [f'บทที่ {i + 1}'] + P) + '</w:body></w:document>')
