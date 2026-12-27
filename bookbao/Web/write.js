@@ -158,6 +158,7 @@ function addChapter() {
   dirty = true;
   openChapter(book.chapters.length - 1);
   startTyping();
+  touch();
 }
 $('#w-title').addEventListener('input', e => { book.meta.title = e.target.value.trim() || 'Untitled book'; touch(); });
 $('#w-author').addEventListener('input', e => { book.meta.author = C.settings.penName = e.target.value.trim(); C.saveSettings(); touch(); });
