@@ -157,7 +157,7 @@ function addChapter() {
   book.chapters.push({ id: uid(), title: nextName(), html: '' });
   dirty = true;
   openChapter(book.chapters.length - 1);
-  page.focus();
+  startTyping();
 }
 $('#w-title').addEventListener('input', e => { book.meta.title = e.target.value.trim() || 'Untitled book'; touch(); });
 $('#w-author').addEventListener('input', e => { book.meta.author = C.settings.penName = e.target.value.trim(); C.saveSettings(); touch(); });
@@ -181,6 +181,11 @@ function openChapter(i) {
   $('#w-page').scrollTop = 0;
   empty();
 }
+function startTyping() { // cursor inside the first paragraph
+  page.focus();
+  const r = document.createRange(); r.setStart(page.firstElementChild || page, 0); r.collapse(true);
+  const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r);
+}
 const empty = () => page.classList.toggle('blank', !page.textContent.trim() && !page.querySelector('hr'));
 page.addEventListener('focus', () => { try { document.execCommand('defaultParagraphSeparator', false, 'p'); document.execCommand('styleWithCSS', false, false); } catch { /* older engines */ } });
 page.addEventListener('input', () => {
@@ -190,7 +195,7 @@ page.addEventListener('input', () => {
 $('#w-ch').addEventListener('input', touch);
 $('#w-ch').addEventListener('keydown', e => {
   if (e.key !== 'Enter' || e.isComposing) return;
-  e.preventDefault(); page.focus();
+  e.preventDefault(); startTyping();
 });
 page.addEventListener('paste', e => {
   e.preventDefault();
