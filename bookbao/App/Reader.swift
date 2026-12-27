@@ -16,6 +16,7 @@ final class Reader: NSObject, ObservableObject {
     private var pages: PageFiles!
     private var ready = false
     private var pdf: PdfMaker?
+    private var awake: Task<Void, Never>?
     private var queued: [[String: Any]] = [] // files that arrived before the page had loaded
 
     override init() {
@@ -126,6 +127,16 @@ final class Reader: NSObject, ObservableObject {
         }
     }
 
+    /// Reading a long scan takes minutes; without this the phone would lock and stop halfway.
+    fileprivate func stayAwake() {
+        UIApplication.shared.isIdleTimerDisabled = true
+        awake?.cancel()
+        awake = Task {
+            try? await Task.sleep(for: .seconds(30))
+            if !Task.isCancelled { UIApplication.shared.isIdleTimerDisabled = false }
+        }
+    }
+
     private func feel(_ kind: String) {
         switch kind {
         case "success": UINotificationFeedbackGenerator().notificationOccurred(.success)
@@ -201,6 +212,7 @@ private final class WeakHandler: NSObject, WKScriptMessageHandlerWithReply {
         if body["name"] as? String == "scanPage" { // slow, so away from the main thread
             guard let url = reader.store.url(.books, body["id"] as? String ?? "") else { return replyHandler(nil, "No such book") }
             let page = (body["page"] as? NSNumber)?.intValue ?? 1, languages = body["languages"] as? [String] ?? []
+            reader.stayAwake()
             Task.detached(priority: .userInitiated) {
                 do { let r = try autoreleasepool { try TextScanner.read(url, page: page, languages: languages) }; await MainActor.run { replyHandler(r, nil) } } catch { let why = error.localizedDescription; await MainActor.run { replyHandler(nil, why) } }
             }

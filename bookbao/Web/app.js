@@ -1461,10 +1461,10 @@ async function openPdfText(meta, blob) {
   let t = await pdfText(meta, blob, (i, n) => { if (i % 8 === 0) $('#busy-text').textContent = `Reading page ${i} of ${n}…`; });
   let why = t.poor === 'scan' ? 'This PDF is made of pictures, with no text inside.' : t.poor ? 'The letters inside this PDF are scrambled.' : '';
   if (why && native && confirm(`${why} Your phone can read the words from the pages instead. It has ${meta.pages || 'many'} pages, so this can take a while. Start?`)) {
-    const langs = t.thai ? ['th-TH', 'en-US'] : [...new Set([...navigator.languages, 'en-US'])];
+    const thai = ['th-TH', 'en-US'], tries = t.thai ? [thai] : [[...new Set([...navigator.languages, 'en-US'])], thai, []];
     let stop = false; const b = $('#busy-stop'); b.hidden = false; b.onclick = () => { stop = true; b.hidden = true; };
     try {
-      const r = await scanPdf(blob, page => native('scanPage', { id: meta.id, page, languages: langs }), (i, n) => { $('#busy-text').textContent = `Reading page ${i} of ${n}…`; return !stop; });
+      const r = await scanPdf(blob, (page, languages) => native('scanPage', { id: meta.id, page, languages }), tries, (i, n) => { $('#busy-text').textContent = i ? `Reading page ${i} of ${n}…` : 'Finding the language…'; return !stop; });
       if (r?.paras.length) { t = r; db.putText(meta.id, JSON.stringify(t)); }
       why = r ? 'No words were found in this PDF.' : 'Stopped.';
     } finally { b.hidden = true; }

@@ -19,6 +19,7 @@ shot() { # name, seconds to wait, script
   SIMCTL_CHILD_BAO_JS="$3" xcrun simctl launch --console-pty "$DEV" $ID > "shots/$1.log" 2>&1 &
   sleep "$2"
   xcrun simctl io "$DEV" screenshot "shots/$1.png" >/dev/null 2>&1
+  xcrun simctl spawn "$DEV" launchctl list 2>/dev/null | grep -q "$ID" || echo "$1: the app is not running"
   grep BAO_JS "shots/$1.log" || echo "$1: no result from the page"
 }
 H='const $=s=>document.querySelector(s),w=ms=>new Promise(r=>setTimeout(r,ms));const card=t=>[...document.querySelectorAll(".card")].find(c=>c.textContent.includes(t)).querySelector(".open").click();'
@@ -47,8 +48,19 @@ shot 18-pdf-chapters 12 "$H $PDFS await w(1000);await pdf('ร้านซาล
 shot 19-pdf-text 14 "$H $PDFS await w(1000);await pdf('ร้านซาลาเปา PDF');\$('[data-action=text]').click();await w(1800);\$('#r-content p').click();await w(300);const c=__baoCurrent();return c.lang+' '+c.toc.length+' chapters '+\$('#r-content').innerText.slice(0,90)"
 shot 20-quote 15 "$H await w(1000);card('ร้านซาลาเปา');await w(1500);const m=\$('mark[data-id]');m.scrollIntoView({block:'center'});m.click();await w(120);\$('mark[data-id]').click();await w(1800);return 'quote '+\$('.q-stage canvas')?.width"
 for t in scan scrambled; do
-shot 21-$t 45 "$H $PDFS window.confirm=()=>true;await w(1000);await pdf('$t');\$('[data-action=text]').click();const t0=Date.now();await w(400);while(!\$('#busy').hidden&&Date.now()-t0<35000)await w(200);const c=__baoCurrent();return '$t '+(Date.now()-t0)+'ms of '+c.meta.pages+' pages, '+c.meta.mode+' '+c.toc?.length+' chapters: '+c.toc?.map(e=>e.label).join('/')+' | '+\$('#r-content').innerText.slice(0,260)+' | '+\$('#toast').textContent"
+shot 21-$t 70 "$H $PDFS window.confirm=()=>true;await w(1000);await pdf('$t');\$('[data-action=text]').click();const t0=Date.now();await w(400);while(!\$('#busy').hidden&&Date.now()-t0<60000)await w(200);const c=__baoCurrent();return '$t '+(Date.now()-t0)+'ms of '+c.meta.pages+' pages, '+c.meta.mode+' '+c.toc?.length+' chapters: '+c.toc?.map(e=>e.label).join('/')+' | '+\$('#r-content').innerText.slice(0,260)+' | '+\$('#toast').textContent"
 done
 shot 22-finished 14 "$H await w(1000);for(const t of ['Lighthouse','雨の町']){[...document.querySelectorAll('.card')].find(c=>c.textContent.includes(t)).querySelector('.more').click();await w(300);\$('[data-a=finish]')?.click();await w(900);[...document.querySelectorAll('#finish button')].at(-1)?.click();await w(500)}\$('#btn-done').click();await w(600);return \$('.s-num').textContent+' '+\$('.s-more').textContent"
 FREE=1 shot 23-limit 13 "$H await w(1500);const n=document.querySelectorAll('.card').length,l=\$('#btn-unlock').textContent;\$('#btn-add').click();await w(5000);return l+' '+\$('.up-line')?.textContent+' / '+\$('#upgrade [data-u=buy]')?.textContent+' / '+\$('.up-once')?.textContent"
 find "$(dirname "$DOCS")/tmp/share" -type f -exec cp {} shots/ \; 2>/dev/null || true
+
+# does it always start? Open it again and again, the way people do
+bad=0
+for i in $(seq 1 15); do
+  xcrun simctl terminate "$DEV" $ID 2>/dev/null || true
+  xcrun simctl launch "$DEV" $ID >/dev/null
+  sleep 3
+  xcrun simctl spawn "$DEV" launchctl list 2>/dev/null | grep -q "$ID" || { bad=$((bad + 1)); echo "start $i: the app closed itself"; }
+done
+echo "starts that failed: $bad of 15"
+cp ~/Library/Logs/DiagnosticReports/Bookbao* shots/ 2>/dev/null && echo "crash reports kept" || true

@@ -31,11 +31,13 @@ enum TextScanner {
         let wanted = languages.compactMap { l in known.first { $0 == l } ?? known.first { $0.hasPrefix(l.prefix(2) + "-") } }
         if wanted.isEmpty { request.automaticallyDetectsLanguage = true } else { request.recognitionLanguages = wanted }
         try VNImageRequestHandler(cgImage: image).perform([request])
+        var score = 0.0 // how much was read, and how surely: tells which language fits a page
         let lines: [[String: Any]] = (request.results ?? []).compactMap { r in
             guard let t = r.topCandidates(1).first, t.confidence > 0.2 else { return nil }
+            score += Double(t.confidence) * Double(t.string.count)
             let b = r.boundingBox
             return ["s": t.string, "x": b.minX * size.width, "x1": b.maxX * size.width, "y": (1 - b.minY) * size.height, "size": b.height * size.height]
         }
-        return ["w": size.width, "h": size.height, "lines": lines, "languages": wanted]
+        return ["w": size.width, "h": size.height, "lines": lines, "languages": wanted, "score": score]
     }
 }

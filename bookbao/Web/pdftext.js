@@ -112,15 +112,34 @@ function scrambled(pages) {
 }
 
 // The same book, with the letters read off the page pictures by the phone.
-export async function scanPdf(blob, scanPage, onProgress = () => true) {
+// tries: lists of languages; the one that reads a page from the middle best is used for the whole book.
+export async function scanPdf(blob, scanPage, tries, onProgress = () => true) {
   const doc = await openPdfDoc(blob);
   try {
     const outline = await outlineOf(doc), pages = [];
-    for (let i = 1; i <= doc.numPages; i++) {
-      if (onProgress(i, doc.numPages) === false) return null; // stopped by the reader
-      const p = await scanPage(i);
-      pages.push({ w: p.w, h: p.h, lines: rows(p.lines) });
+    const n = doc.numPages;
+    let langs = tries[0];
+    if (tries.length > 1) {
+      for (const at of new Set([Math.ceil(n / 2), Math.ceil(n / 4), 1])) {
+        let best = 0;
+        for (const t of tries) {
+          if (onProgress(0, n) === false) return null;
+          const { score } = await scanPage(at, t); if (score > best) { best = score; langs = t; }
+        }
+        if (best > 60) break; // an empty page or a picture says nothing; look at another one
+      }
     }
+    let next = 1, stopped = false;
+    const work = async () => {
+      while (next <= n && !stopped) {
+        const i = next++;
+        if (onProgress(i, n) === false) { stopped = true; return; } // stopped by the reader
+        const p = await scanPage(i, langs);
+        pages[i - 1] = { w: p.w, h: p.h, lines: rows(p.lines) };
+      }
+    };
+    await Promise.all([work(), work()]); // two pages at a time
+    if (stopped) return null;
     // boxes around letters vary with tall and hanging letters: treat nearly equal heights as one size
     const body = median(pages.flatMap(p => p.lines.map(l => l.size)));
     for (const p of pages) for (const l of p.lines) l.size = l.size > body * 1.5 ? l.size : body;
