@@ -5,7 +5,8 @@ import WebKit
 final class PageFiles: NSObject, WKURLSchemeHandler {
     private let store: Store
     private let queue = DispatchQueue(label: "page-files", qos: .userInitiated, attributes: .concurrent)
-    private var live = Set<ObjectIdentifier>() // main thread only
+    // Main thread only, and the only place that holds a task: WebKit stops the app if a task is let go on another thread.
+    private var live: [ObjectIdentifier: WKURLSchemeTask] = [:]
     private let web = Bundle.main.bundleURL.appendingPathComponent("Web").standardizedFileURL
 
     init(store: Store) { self.store = store }
@@ -13,12 +14,12 @@ final class PageFiles: NSObject, WKURLSchemeHandler {
     func webView(_ webView: WKWebView, start task: WKURLSchemeTask) {
         guard let url = task.request.url else { return }
         let key = ObjectIdentifier(task)
-        live.insert(key)
+        live[key] = task
         queue.async { [self] in
             let file = locate(url), data = file.flatMap { try? Data(contentsOf: $0, options: .mappedIfSafe) }
             let type = url.path.hasPrefix("/_") ? "application/octet-stream" : Self.mime(url.pathExtension)
             DispatchQueue.main.async { [self] in
-                guard live.remove(key) != nil else { return } // the page moved on
+                guard let task = live.removeValue(forKey: key) else { return } // the page moved on
                 let head = ["Content-Type": type, "Content-Length": String(data?.count ?? 0), "Cache-Control": "no-store"]
                 task.didReceive(HTTPURLResponse(url: url, statusCode: data == nil ? 404 : 200, httpVersion: "HTTP/1.1", headerFields: head)!)
                 task.didReceive(data ?? Data())
@@ -27,7 +28,7 @@ final class PageFiles: NSObject, WKURLSchemeHandler {
         }
     }
 
-    func webView(_ webView: WKWebView, stop task: WKURLSchemeTask) { live.remove(ObjectIdentifier(task)) }
+    func webView(_ webView: WKWebView, stop task: WKURLSchemeTask) { live[ObjectIdentifier(task)] = nil }
 
     private func locate(_ url: URL) -> URL? {
         let parts = url.pathComponents.filter { $0 != "/" }
