@@ -66,6 +66,6 @@ final class Shop {
     }
 
     private func report(_ result: String = "", loaded: Bool = false) {
-        send(["type": "shop", "owned": owned, "price": product?.displayPrice ?? "", "result": result, "loaded": loaded])
+        send(["type": "shop", "owned": owned, "price": product?.displayPrice ?? "", "result": result, "loaded": loaded, "used": UserDefaults.standard.bool(forKey: "freeUsed")])
     }
 }

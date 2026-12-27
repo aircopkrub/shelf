@@ -1,6 +1,7 @@
 // A highlight as a picture for social media: the words in quote marks, the book's name below.
 import { bao } from './bao.js';
 import { haptic } from './native.js';
+import { track } from './stats.js';
 import { detectLang, isRTL } from './lang.js';
 
 const STYLES = [ // paper, shape in the corner, words, small print
@@ -90,7 +91,7 @@ export async function drawQuote(canvas, { text, title, author }, style, shape) {
 let last = { style: 0, shape: 'post' };
 export function closeQuote() { const q = document.getElementById('quote'); q?.remove(); return !!q; }
 export async function showQuote(q, { share, toast }) {
-  closeQuote();
+  closeQuote(); track('Quote.opened');
   const root = document.createElement('section'); root.id = 'quote'; root.className = 'quote'; root.setAttribute('role', 'dialog'); root.setAttribute('aria-label', 'Quote picture');
   root.innerHTML = `<header><b>Share this quote</b><button class="round sm" type="button" data-q="close" aria-label="Close"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button></header>
     <div class="q-stage"><canvas role="img"></canvas></div>
@@ -115,6 +116,7 @@ export async function showQuote(q, { share, toast }) {
     if (b.dataset.style) { last = { ...last, style: +b.dataset.style }; haptic('select'); return draw(); }
     if (b.dataset.shape) { last = { ...last, shape: b.dataset.shape }; haptic('select'); return draw(); }
     if (b.dataset.q === 'share') {
+      track('Quote.shared', { size: last.shape, style: STYLES[last.style].name });
       const blob = await new Promise(r => canvas.toBlob(r, 'image/png'));
       share(blob, `${q.title.replace(/[\\/:*?"<>|]/g, ' ').trim().slice(0, 60) || 'Book'} quote.png`);
     }

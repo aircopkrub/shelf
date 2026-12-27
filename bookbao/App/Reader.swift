@@ -11,6 +11,7 @@ final class Reader: NSObject, ObservableObject {
     let store = Store()
     let speaker = Speaker()
     let shop = Shop()
+    let stats = Stats()
     private(set) var web: WKWebView!
     private var pages: PageFiles!
     private var ready = false
@@ -148,7 +149,10 @@ final class Reader: NSObject, ObservableObject {
         case "putText": try store.putText(id, text: a["text"] as? String ?? "")
         case "retireBook": store.retire(id)
         case "setCover": try store.setCover(id, Data(base64Encoded: a["data"] as? String ?? ""))
+        case "track": stats.track(a["event"] as? String ?? "", a["props"] as? [String: Any] ?? [:])
+        case "statsOn": stats.set(on: a["on"] as? Bool ?? true)
         case "shopLoad": Task { await shop.load() }
+        case "shopUsed": UserDefaults.standard.set(true, forKey: "freeUsed") // five books have been on the shelf
         case "shopBuy": Task { await shop.buy() }
         case "shopRestore": Task { await shop.restore() }
         case "pdf": makePdf(a)

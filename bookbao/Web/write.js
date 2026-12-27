@@ -1,5 +1,6 @@
 // Writing a book in the app: a list of chapters, and a page to write each one on.
 // The file is JSON: { v: 1, chapters: [{ id, title, html }] }. html holds only <p>, <strong>, <em> and <hr>.
+import { track, group } from './stats.js';
 import { db } from './db.js';
 import { native, haptic, onNative, toBase64 } from './native.js';
 import { coverEl, coverJpeg } from './covers.js';
@@ -73,6 +74,7 @@ export async function newBook() {
   const meta = { id: uid(), type: 'draft', title: 'Untitled book', author: C.settings.penName || '', paint: Math.floor(Math.random() * 6), size: 0, added: Date.now(), opened: Date.now(), progress: 0, words: 0, chapters: 0, fileName: '' };
   await db.create(meta, new Blob([JSON.stringify({ v: 1, chapters: [] })]));
   await openWriting(meta.id);
+  track('Write.started');
   $('#w-title').focus(); $('#w-title').select();
 }
 export async function openWriting(id) {
@@ -266,6 +268,7 @@ export async function exportBook(meta, kind) {
   try {
     const b = await loadForExport(meta), name = `${meta.title.replace(/[\\/:*?"<>|]/g, ' ').trim() || 'Book'}.${kind}`;
     if (!b.chapters.length) throw new Error('write a chapter first');
+    track('Write.exported', { kind, chapters: group(b.chapters.length) });
     if (kind === 'epub' || kind === 'pdf') b.cover = await coverJpeg(meta);
     if (kind === 'pdf') { waiting = true; await native('pdf', { file: name, html: bookPrintHtml(b), cover: await toBase64(b.cover) }); return; }
     const blob = kind === 'docx' ? await bookDocx(b) : kind === 'epub' ? await bookEpub(b) : bookTxt(b);

@@ -1,6 +1,7 @@
 // Review notes on the text: highlights (4 colours), comments and suggested edits.
 // Stored per book in meta.notes; anchored by block index + character offset (robust to re-opening).
 // Exports: Word file with real comments / highlights / tracked changes, and highlights for marketing.
+import { track } from './stats.js';
 import { reviewedDocx, highlightsDocx, normMap } from './docxout.js';
 
 const $ = s => document.querySelector(s);
@@ -176,6 +177,7 @@ function create(range, props) {
   if (r) wrap(n, r);
   C.save();
   updateCount();
+  track(props.comment ? 'Read.comment' : 'Read.highlight');
   if (props.kind === 'hl' && !props.comment) C.toast('Highlighted. Double tap it to make a picture.');
   return n;
 }

@@ -14,7 +14,8 @@ struct BookbaoApp: App {
                 .onOpenURL { reader.open($0) } // "Open in Bookbao" from LINE, Mail, Files…
         }
         .onChange(of: phase) { _, now in
-            if now == .active { reader.importFromFolder() }
+            if now == .active { reader.importFromFolder(); reader.stats.track("App.opened") }
+            if now != .inactive { Task { await reader.stats.flush() } }
         }
     }
 }

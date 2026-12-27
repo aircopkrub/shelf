@@ -416,6 +416,7 @@ body:is([data-theme="dark"], [data-theme="black"]) .notes-filter .chip.active:no
 
 /* ---------- the 5 book limit ---------- */
 .unlock { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; max-width: 420px; margin: 26px auto 0; border: 0; border-radius: 999px; background: color-mix(in srgb, var(--sky) 55%, var(--cloud)); color: var(--fg); font-size: 16px; padding: 7px 7px 7px 20px; } .unlock b { font-weight: 500; background: var(--mango); color: #1f2f4a; border-radius: 999px; padding: 9px 16px; }
+.unlock b { white-space: nowrap; } .unlock span { text-align: left; } .lib-foot button { display: block; margin: 4px auto 0; border: 0; background: none; color: inherit; font-size: 13px; text-decoration: underline; padding: 8px; }
 .unlock[hidden] { display: none; }
 .upgrade { position: fixed; inset: 0; z-index: 89; background: var(--sky); color: var(--fg); overflow-y: auto; display: flex; flex-direction: column; align-items: center; padding: calc(var(--safe-top) + 18px) 24px calc(var(--safe-bottom) + 14px); text-align: center; animation: fade .2s; }
 .up-pic { width: 100%; max-width: 330px; margin-top: auto; } .up-bao { display: block; width: 150px; margin: 0 auto -9px; border: 0; background: none; padding: 0; position: relative; }

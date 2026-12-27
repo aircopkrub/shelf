@@ -27,7 +27,11 @@ A PDF opens as pages. **Read as text** turns it into a normal book with chapters
 
 ## Selling it
 
-Free for 5 books at a time (`FREE_BOOKS` in `Web/upgrade.js`); one payment takes the limit away. Books written in the app don't count. Running from Xcode uses a pretend shop (`Config/Bookbao.storekit`), so the button can be tried without paying. Before the App Store: create a non-consumable product with the id `com.aircopkrub.bookbao.unlimited` in App Store Connect, sign the Paid Apps agreement and join the Small Business Program.
+The first 5 books are free (`FREE_BOOKS` in `Web/upgrade.js`) and nothing about paying shows before that. After that every new book needs the unlock, also when some are deleted. Books written in the app don't count. Running from Xcode uses a pretend shop (`Config/Bookbao.storekit`), so the button can be tried without paying. Before the App Store: create a non-consumable product with the id `com.aircopkrub.bookbao.unlimited` in App Store Connect, sign the Paid Apps agreement and join the Small Business Program.
+
+## Counting what people use
+
+`App/Stats.swift` sends anonymous counts to telemetrydeck.com: books added and finished, features used, and each step of the payment screen. Only the names listed in that file can leave the phone; never titles, text or notes. Readers can turn it off at the bottom of the home screen. It starts once `STATS_APP` and `STATS_NAMESPACE` in `Config/Base.xcconfig` are filled in. Runs from Xcode are marked as tests.
 
 ## Writing a book
 

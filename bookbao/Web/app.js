@@ -7,7 +7,8 @@ import { native, haptic, onNative, toBase64 } from './native.js';
 import { bao, hop } from './bao.js';
 import { detectType, baseName, readMeta, loadBook } from './formats.js';
 import { readPdf, scanPdf, pdfBook, PDF_TEXT_V } from './pdftext.js';
-import { initShop, shopKnown, roomFor, shelfLine, unlimited, showUpgrade, closeUpgrade } from './upgrade.js';
+import { track, group, statsOn, setStats } from './stats.js';
+import { initShop, shopKnown, roomFor, countShelf, askToPay, showUpgrade, closeUpgrade } from './upgrade.js';
 import { showQuote, closeQuote } from './quote.js';
 import { PdfViewer, pdfThumbnail } from './pdfview.js';
 import { initNotes, renderAll as renderNotes, handleTap as noteTap, openNotesPanel, updateCount as updateNoteCount } from './notes.js';
@@ -49,18 +50,20 @@ const icon = n => `<svg class="ic" aria-hidden="true"><use href="#i-${n}"/></svg
 let tab = 'books';
 let items = [], finished = []; // finished: every book read to the end, also ones deleted since
 const finishesOf = m => m.finishes || (m.finished ? [m.finishedAt || m.opened || m.added] : []);
-function markFinished(m) { const f = finishesOf(m); m.finished = true; m.finishedAt = Date.now(); m.finishes = [...f, m.finishedAt]; }
+function markFinished(m) { const f = finishesOf(m); m.finished = true; m.finishedAt = Date.now(); m.finishes = [...f, m.finishedAt]; track('Book.finished', { kind: m.type, books: group(finished.length + 1) }); }
 
 async function refreshLibrary() {
   const all = await db.allMeta();
   items = all.filter(m => !m.gone);
   finished = all.filter(m => m.type !== 'draft' && finishesOf(m).length);
+  countShelf(items);
   const n = finished.length;
   $('#btn-done').hidden = !n; $('#btn-done span').textContent = `${n} finished`;
   renderGrid();
   renderHello();
   const total = items.reduce((n, m) => n + (m.size || 0), 0);
-  $('#btn-unlock').hidden = unlimited(); $('#btn-unlock span').textContent = shelfLine(items);
+  $('#btn-unlock').hidden = !askToPay();
+  $('#btn-stats').textContent = `Help improve Bookbao: ${statsOn() ? 'on' : 'off'}`;
   $('#storage-info').textContent = items.length ? `${items.length} file${items.length === 1 ? '' : 's'}, ${fmtSize(total)}. Kept only on this phone. Bookbao ${APP_VERSION}` : `Bookbao ${APP_VERSION}`;
 }
 
@@ -212,7 +215,7 @@ function showMenu(id) {
     }
     if (a === 'save') saveCopy(m);
     const kept = !draft && finishesOf(m).length;
-    if (a === 'delete' && confirm(`Delete "${m.title}" from this phone? Its notes go too.${kept ? ' It stays in your finished count.' : ''}`)) { m.finishes = finishesOf(m); if (kept) await db.retire(m); else await db.remove(id); refreshLibrary(); }
+    if (a === 'delete' && confirm(`Delete "${m.title}" from this phone? Its notes go too.${kept ? ' It stays in your finished count.' : ''}`)) { m.finishes = finishesOf(m); if (kept) await db.retire(m); else await db.remove(id); track('Book.deleted', { kind: m.type }); refreshLibrary(); }
   });
 }
 
@@ -243,7 +246,7 @@ $('#cover-input').addEventListener('change', async e => {
   const file = e.target.files[0], job = coverFor;
   if (!file || !job) return;
   busy(true, 'Changing the cover…');
-  try { await db.setCover(job.m, await shrinkCover(file)); haptic('success'); await job.after(); } catch (err) { console.error(err); toast(err.message || 'Could not use that picture', 4000); } finally { busy(false); }
+  try { await db.setCover(job.m, await shrinkCover(file)); track('Cover.changed'); haptic('success'); await job.after(); } catch (err) { console.error(err); toast(err.message || 'Could not use that picture', 4000); } finally { busy(false); }
 });
 
 /* ---- a book is done: its whole cover, big ---- */
@@ -342,7 +345,7 @@ $('#sort').value = localStorage.getItem('reader-sort') || 'recent';
 /* ---------- adding files ---------- */
 // iOS Files greys out .epub/.docx for some type filters, so let every file be picked there and validate after.
 if (IS_IOS) $('#file-input').removeAttribute('accept');
-const pick = async () => { await shopKnown(); if (!roomFor(items)) return showUpgrade();  if (native) native('pick'); else $('#file-input').click(); };
+const pick = async () => { await shopKnown(); if (!roomFor(items)) return showUpgrade({ from: 'add' });  if (native) native('pick'); else $('#file-input').click(); };
 $('#btn-add').addEventListener('click', pick);
 $('#btn-write').addEventListener('click', () => newBook().catch(err => { console.error(err); toast('Could not start a book', 4000); }));
 $('#file-input').addEventListener('change', e => { addFiles([...e.target.files]); e.target.value = ''; });
@@ -359,7 +362,7 @@ window.addEventListener('drop', e => {
 async function addFiles(files) {
   await shopKnown();
   let added = 0, lastType = null, room = roomFor(items);
-  const over = []; // no room on the free shelf; they stay where they are
+  const over = []; // past the free ones; they stay where they are
   const errors = [];
   for (const file of files) {
     busy(true, `Adding ${file.name}…`);
@@ -383,10 +386,12 @@ async function addFiles(files) {
       if (native) await db.add(meta, file.token);
       else await db.add(meta, new Blob([await file.arrayBuffer()], { type: file.type || '' }));
       added++; lastType = type;
+      track('Book.added', { kind: type, books: group(items.filter(m => m.type !== 'draft').length + added) });
     } catch (err) {
       console.error(err);
       if (native) native('dropImport', { token: file.token, done: false });
       errors.push(err.message || String(err));
+      track('Book.addFailed', { kind: /\.(epub|docx|txt|md|pdf|doc|mobi|azw3)$/i.exec(file.name)?.[1].toLowerCase() || 'other' });
     }
   }
   busy(false);
@@ -402,12 +407,13 @@ async function addFiles(files) {
     // files left in the Bookbao folder come back at every start: explain once, then only remind
     const names = over.map(f => f.name).sort().join('\n'), again = localStorage.getItem('over') === names;
     localStorage.setItem('over', names);
-    if (again) toast(`${over.length === 1 ? 'One book is' : `${over.length} books are`} waiting for room on your shelf`, 4000);
-    else showUpgrade({ waiting: over.length, then: () => addFiles(over) });
+    if (again) toast(`${over.length === 1 ? 'One book is' : `${over.length} books are`} waiting. Unlock unlimited books to add ${over.length === 1 ? 'it' : 'them'}.`, 4000);
+    else showUpgrade({ from: 'import', waiting: over.length, then: () => addFiles(over) });
   } else if (errors.length) { /* said above */ } else if (added) { toast(added > 1 ? `Added ${added} books` : 'Added'); haptic('success'); }
 }
 
 /* ================= open / close ================= */
+let readingSince = 0;
 let current = null; // { meta, kind: 'text'|'pdf', ... }
 
 async function openItem(id, read = false) {
@@ -425,6 +431,7 @@ async function openItem(id, read = false) {
     if (meta.type === 'pdf' && meta.mode === 'text') await openPdfText(meta, blob);
     else if (meta.type === 'pdf') await openPdf(meta, blob);
     else await openText(meta, blob);
+    if (current) { readingSince = Date.now(); track('Book.opened', { kind: meta.type, language: current.lang || 'unknown', chapters: group(current.toc?.length || 0) }); }
     if (!native) history.pushState({ reading: id }, '');
   } catch (err) {
     console.error(err);
@@ -442,6 +449,7 @@ function showView(name) {
 async function closeItem(fromPop = false) {
   if (!current) return;
   const c = current;
+  track('Book.closed', { kind: c.meta.type, minutes: Math.round((Date.now() - (readingSince || Date.now())) / 60000) });
   if (c.kind === 'text') { ['#sel-bar', '#anno-pop', '#anno-edit'].forEach(s => { $(s).hidden = true; }); ttsStop(); $('#jump-back').hidden = true; $('#note-pop').hidden = true; backAnchor = null; savePosition(true); c.book.dispose(); $('#r-content').textContent = ''; closePanels(); }
   if (c.kind === 'pdf') { clearTimeout(c.endTimer); $('#p-toc').hidden = true; $$('.scrim').forEach(s => s.remove()); savePdf(true); c.viewer.close(); }
   current = null;
@@ -1247,6 +1255,7 @@ async function ttsKeepAwake(on) {
 }
 
 function ttsStart() {
+  track('Read.listen', { kind: current.meta.type, language: current.lang || 'unknown' });
   if (!current || current.kind !== 'text') return;
   if (!canSpeak()) { toast('Read aloud is not available here'); return; }
   if (voiceList().length && !voiceFor(bookLang())) toast(`No ${langName(bookLang())} voice found. Add one in iPhone Settings, Accessibility, Read & Speak, Voices`, 6000);
@@ -1462,6 +1471,7 @@ async function openPdfText(meta, blob) {
   } else if (why && !native) why += ' It can only be shown as pages.'; else if (why) why = '';
   if (!t.paras.length) { meta.mode = 'pages'; await openPdf(meta, blob); if (why) toast(why, 5000); return false; }
   await openText(meta, blob, pdfBook(t));
+  track('Read.pdfAsText', { language: current.lang || 'unknown', chapters: group(t.toc.length) });
   return true;
 }
 // Both views keep the same place: every paragraph knows its page.
@@ -1587,7 +1597,10 @@ onNative('back', () => { // swipe from the left edge
   else if (isWriting()) backWriting();
   else if (current) closeItem();
 });
-$('#btn-unlock').addEventListener('click', () => showUpgrade({ full: !roomFor(items) }));
+$('#btn-unlock').addEventListener('click', () => showUpgrade({ from: 'shelf' }));
+$('#btn-stats').addEventListener('click', () => sheet('Help improve Bookbao', [
+  [statsOn() ? 'Turn it off' : 'Turn it on', () => { setStats(!statsOn()); refreshLibrary(); toast(statsOn() ? 'Thank you! Only anonymous counts are shared.' : 'Turned off. Nothing is shared.', 3500); }, '', 'Shares anonymous counts, like which buttons get used. Never your books, notes or name.'],
+]));
 initShop({ toast, changed: refreshLibrary });
 refreshLibrary().then(() => { if (native) { loadVoices(); native('ready'); } });
 if (native) document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') loadVoices(); });
