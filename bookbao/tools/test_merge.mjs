@@ -24,6 +24,13 @@ const r = toRecord(m); assert.ok(!stable(r).includes('PIC')); assert.equal(stabl
 assert.equal(toMeta(m, r).cover, 'PIC');
 assert.notEqual(hash('ab'), hash('ba'));
 
+// after one phone took over the account's version, it has nothing left to say (or phones would save in turns forever)
+for (const mine of [{ added: 500 }, { fileName: 'my copy.epub', author: 'Someone', title: 'Copy' }, { pages: 9, readAt: 900, finished: true, finishedAt: 5 }, { unfin: 900 }, { resetAt: 900 }, { notes: [note('z', 5)] }]) for (const first of [true, false]) {
+  const phone = { id: 'y', type: 'epub', title: 'T', added: 100, ...mine }, joined = merge(toRecord(phone), book({ fileName: 'a.epub', author: 'A', finished: true, finishedAt: 300, finishes: [300], notes: [note('a', 1000)] }), first);
+  const after = toMeta(phone, joined); assert.equal(stable(toRecord(after)), stable(joined), JSON.stringify(mine)); assert.equal(stable(merge(toRecord(after), joined)), stable(joined));
+  assert.equal(after.fileName, mine.fileName || 'a.epub'); assert.equal(after.added, phone.added); n++;
+}
+
 // random phones: order of syncing never matters, notes are only lost when somebody deleted them
 let seed = 7; const rnd = k => (seed = (seed * 48271) % 2147483647) % k;
 for (let i = 0; i < 3000; i++) {

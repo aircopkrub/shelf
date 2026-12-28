@@ -13,12 +13,12 @@ export function stable(v) {
 export function hash(s) { let a = 5381, b = 52711; for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); a = (a * 33) ^ c; b = (b * 31) ^ c; } return `${(a >>> 0).toString(36)}-${(b >>> 0).toString(36)}-${s.length}`; }
 
 const READ = ['pos', 'page', 'textPage', 'mode', 'progress', 'done', 'doneV', 'chapters', 'chLabel', 'finished', 'finishedAt'];
-const ABOUT = ['type', 'author', 'fileName', 'size', 'pages'];
+const ABOUT = ['added', 'type', 'author', 'fileName', 'size', 'pages']; // a phone may have its own (a renamed file); `kept` is what the account has, so phones don't take turns correcting it
 
 // the phone's own record of a book -> what the account keeps. Never the book's text or its cover.
 export function toRecord(m) {
-  const r = { v: 1, title: m.title, titleAt: m.titleAt || 0, added: m.added || 0, started: m.started || 0, opened: m.opened || 0, unfin: m.unfin || 0, cut: m.cut || {}, read: { at: m.readAt || 0, reset: m.resetAt || 0 } };
-  for (const k of ABOUT) if (m[k] !== undefined) r[k] = m[k];
+  const r = { v: 1, title: m.title, titleAt: m.titleAt || 0, started: m.started || 0, opened: m.opened || 0, unfin: m.unfin || 0, cut: m.cut || {}, read: { at: m.readAt || 0, reset: m.resetAt || 0 } };
+  for (const k of ABOUT) { const v = m.kept?.[k] ?? m[k]; if (v !== undefined) r[k] = v; }
   for (const k of READ) if (m[k] !== undefined && m[k] !== null) r.read[k] = m[k];
   r.finishes = [...(m.finishes || (m.finished ? [m.finishedAt || m.added || 0] : []))].sort((a, b) => a - b);
   r.notes = (m.notes || []).map(({ lost, ...n }) => n).sort((a, b) => (a.id < b.id ? -1 : 1));
@@ -26,10 +26,9 @@ export function toRecord(m) {
 }
 // ...and back into the phone's record. Things only this phone knows (id, cover, sum) are left alone.
 export function toMeta(m, r) {
-  const out = { ...m, title: r.title, titleAt: r.titleAt, started: r.started, opened: r.opened, unfin: r.unfin, cut: r.cut, readAt: r.read.at, resetAt: r.read.reset, finishes: r.finishes, notes: r.notes };
-  for (const k of ABOUT) if (out[k] === undefined && r[k] !== undefined) out[k] = r[k];
+  const out = { ...m, title: r.title, titleAt: r.titleAt, started: r.started, opened: r.opened, unfin: r.unfin, cut: r.cut, readAt: r.read.at, resetAt: r.read.reset, finishes: r.finishes, notes: r.notes, kept: {} };
+  for (const k of ABOUT) if (r[k] !== undefined) { out.kept[k] = r[k]; out[k] ??= r[k]; }
   for (const k of READ) { if (r.read[k] !== undefined) out[k] = r.read[k]; else delete out[k]; }
-  out.added = m.added || r.added;
   return out;
 }
 
@@ -58,7 +57,7 @@ export function merge(a, b, first = false) {
   const start = [a.started, b.started].filter(Boolean);
   return {
     ...Object.fromEntries([...ABOUT, 'v'].map(k => [k, base[k] ?? a[k] ?? b[k]]).filter(([, v]) => v !== undefined)),
-    title: t.title, titleAt: max(a.titleAt, b.titleAt), added: base.added || max(a.added, b.added),
+    title: t.title, titleAt: max(a.titleAt, b.titleAt),
     started: start.length ? Math.min(...start) : 0, opened: max(a.opened, b.opened), unfin, cut, read,
     finishes: [...new Set([...a.finishes, ...b.finishes])].filter(x => x > unfin).sort((x, y) => x - y),
     notes: [...notes.values()].sort((x, y) => (x.id < y.id ? -1 : 1)),
