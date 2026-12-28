@@ -22,16 +22,19 @@ final class AccountTests: XCTestCase {
         return a
     }
     private func docs(_ a: Account, since: String = "") async throws -> [[String: String]] {
-        try XCTUnwrap((try await a.handle(["name": "cloudChanges", "since": since]) as? [String: Any])?["docs"] as? [[String: String]])
+        let r = try await a.handle(["name": "cloudChanges", "since": since]) as? [String: Any]
+        return try XCTUnwrap(r?["docs"] as? [[String: String]])
     }
     private func put(_ a: Account, _ data: String, rev: String = "") async throws -> [String: Any] {
-        try XCTUnwrap(try await a.handle(["name": "cloudPut", "key": book, "data": data, "rev": rev]) as? [String: Any])
+        let r = try await a.handle(["name": "cloudPut", "key": book, "data": data, "rev": rev]) as? [String: Any]
+        return try XCTUnwrap(r)
     }
 
     func testSavingReadingAndDeleting() async throws {
         let who = "\(UUID().uuidString.lowercased())@example.com"
         let one = try await phone(who), two = try await phone(who), stranger = try await phone("x" + who)
-        let first = try XCTUnwrap(try await put(one, "{\"หน้า\":1}")["rev"] as? String)
+        let saved = try await put(one, "{\"หน้า\":1}")
+        let first = try XCTUnwrap(saved["rev"] as? String)
         let seen = try await docs(two)
         XCTAssertEqual(seen.first?["data"], "{\"หน้า\":1}")
         XCTAssertEqual(seen.first?["rev"], first)
@@ -59,7 +62,7 @@ final class AccountTests: XCTestCase {
         let who = "\(UUID().uuidString.lowercased())@example.com"
         _ = try await phone(who)
         let later = Account(testServer: "127.0.0.1", reader: who) // the app opened again: only the keychain is left
-        try XCTSkipIf(later.email.isEmpty, "The keychain needs a signed app")
+        XCTAssertEqual(later.email, who)
         let r = try await put(later, "{}")
         XCTAssertNotNil(r["rev"])
         _ = try await later.handle(["name": "signOut"])

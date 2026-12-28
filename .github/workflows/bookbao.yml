@@ -18,7 +18,7 @@ jobs:
           set -o pipefail
           cd bookbao
           xcodebuild -project Bookbao.xcodeproj -scheme Bookbao -destination 'generic/platform=iOS Simulator' \
-            -derivedDataPath build CODE_SIGNING_ALLOWED=NO build | tee build.log | grep -E 'error:|warning:|BUILD'
+            -derivedDataPath build CODE_SIGN_IDENTITY=- build | tee build.log | grep -E 'error:|warning:|BUILD'
       - name: Start Firebase's test servers
         run: |
           export JAVA_HOME=${JAVA_HOME_21_arm64:-$JAVA_HOME}
@@ -37,7 +37,7 @@ jobs:
           set -o pipefail
           cd bookbao
           DEV=$(xcrun simctl list devices booted -j | python3 -c "import json,sys; print([x['udid'] for v in json.load(sys.stdin)['devices'].values() for x in v][0])")
-          xcodebuild -project Bookbao.xcodeproj -scheme Bookbao -destination "id=$DEV" -derivedDataPath build CODE_SIGNING_ALLOWED=NO test | tee test.log | grep -E "error:|Test Case|PRICE|TEST"
+          xcodebuild -project Bookbao.xcodeproj -scheme Bookbao -destination "id=$DEV" -derivedDataPath build CODE_SIGN_IDENTITY=- test | tee test.log | grep -E "error:|Test Case|PRICE|TEST"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
