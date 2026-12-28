@@ -60,10 +60,10 @@ const { chromium, devices } = require('playwright'), assert = require('node:asse
   ok((await a.meta(T)).notes.length === 5 && (await b.meta(T)).notes.length === 5, 'back online: nothing lost');
 
   await a.menu(T, 'finish'); await a.p.evaluate(() => [...document.querySelectorAll('#finish button')].at(-1).click()); await a.w(400); await a.sync(); await b.sync();
-  ok(await b.p.textContent('#btn-done') === '1 finished', 'finished on A, counted on B');
+  ok(await b.p.textContent('#btn-done') === "1 finished", 'finished on A, counted on B');
   await b.menu(T, 'delete'); ok(/stay in your account/.test(b.said.at(-1)), b.said.at(-1)); await b.sync(); await a.sync();
   ok((await a.meta(T)).notes.length === 5 && await a.p.evaluate(t => [...document.querySelectorAll('.card')].some(c => c.textContent.includes(t)), T), 'deleting on B leaves A alone');
-  const c = await start(); await c.signIn(); await c.done(); ok(await c.p.textContent('#btn-done') === '1 finished', 'a third phone has the finished shelf without any file');
+  const c = await start(); await c.signIn(); await c.done(); ok(await c.p.textContent('#btn-done') === "1 finished", 'a third phone has the finished shelf without any file');
   await b.add(file); m = await b.meta(T); ok(m.notes.length === 5 && m.finishes.length === 1, 'added again on B: notes back, still finished once');
   await b.menu(T, 'reset'); await b.sync(); await a.sync(); m = await a.meta(T); ok(!m.done.length && !m.progress && !m.finished && m.finishes.length === 1, 'start over reaches A, and the finished count stays');
   await a.p.click('#btn-done'); await a.w(400); await a.p.click('#s-list .open'); await a.w(200); await a.p.evaluate(() => [...document.querySelectorAll('.menu button')].find(b => /Take it off/.test(b.textContent)).click()); await a.w(500); await a.sync(); await b.sync();

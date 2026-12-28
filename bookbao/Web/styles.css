@@ -441,3 +441,9 @@ body:is([data-theme="dark"], [data-theme="black"]) .notes-filter .chip.active:no
 .busy { position: fixed; inset: 0; z-index: 80; display: flex; flex-direction: column; gap: 8px; align-items: center; justify-content: center; text-align: center; padding: 20px; background: color-mix(in srgb, var(--bg) 88%, transparent); font-size: 18px; font-weight: 500; }
 .busy-bao { width: 110px; animation: bob .7s ease-in-out infinite alternate; } @keyframes bob { to { transform: translateY(-12px) rotate(2deg); } }
 @media (prefers-reduced-motion: reduce) { .busy-bao, .panel, .menu, .toast, .note-pop, .anno-pop { animation: none; } }
+
+.done-count { white-space: nowrap; } .done-count i { font-style: normal; white-space: pre; }
+/* with the account button there is no room for the word on most phones */
+@media (max-width: 460px) { .lib-head:has(#btn-account:not([hidden])) .done-count i { display: none; } }
+.lib-head { gap: 8px; }
+@media (max-width: 380px) { .lib-tools .tab { padding-left: 14px; padding-right: 14px; } }

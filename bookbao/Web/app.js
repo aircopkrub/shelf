@@ -59,7 +59,7 @@ async function refreshLibrary() {
   finished = all.filter(m => m.type !== 'draft' && finishesOf(m).length);
   countShelf(items);
   const n = finished.length;
-  $('#btn-done').hidden = !n; $('#btn-done span').textContent = `${n} finished`;
+  $('#btn-done').hidden = !n; $('#btn-done span').innerHTML = `${n}<i> finished</i>`; $('#btn-done').setAttribute('aria-label', `${n} finished`);
   renderGrid();
   renderHello();
   const total = items.reduce((n, m) => n + (m.size || 0), 0);
