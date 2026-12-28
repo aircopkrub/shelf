@@ -17,6 +17,14 @@ let timer = 0, dirty = false, saving = Promise.resolve();
 
 export function initWriting(ctx) { C = ctx; }
 export const isWriting = () => !!book;
+export const wordsIn = html => words(html);
+// for keeping books in the account (drafts.js)
+export const writer = {
+  id: () => book?.meta.id, typing: () => !!book && (book.i >= 0 || dirty || $('#write').contains(document.activeElement) && /INPUT/.test(document.activeElement.tagName)),
+  async take(about, chapters) { Object.assign(book.meta, about); book.chapters = chapters; dirty = true; showList(); await flush(); },
+  cover(m) { book.meta.coverAt = m.coverAt; if (m.ownCover) book.meta.ownCover = m.ownCover; $('#w-cover').replaceChildren(coverEl(book.meta)); },
+  leave: () => { clearTimeout(timer); dirty = false; book = null; C.showView('library'); return C.refresh(); },
+};
 
 /* ---------- chapter names ---------- */
 const NAMES = { th: 'บทที่ #', zh: '第#章', ja: '第#章', ko: '제#장', es: 'Capítulo #', pt: 'Capítulo #', fr: 'Chapitre #', it: 'Capitolo #', de: 'Kapitel #', nl: 'Hoofdstuk #', vi: 'Chương #', id: 'Bab #', ms: 'Bab #', ru: 'Глава #', uk: 'Розділ #', pl: 'Rozdział #', tr: 'Bölüm #', lo: 'ບົດທີ #', km: 'ជំពូកទី #', my: 'အခန်း #', ar: 'الفصل #', hi: 'अध्याय #' };
@@ -91,6 +99,7 @@ export async function closeWriting() {
   book = null;
   C.showView('library');
   await C.refresh();
+  C.saved(300);
 }
 // step back: from a chapter to the list, from the list to the library
 export async function backWriting() {
@@ -105,9 +114,10 @@ export function flush() {
   dirty = false;
   const b = book, m = b.meta;
   if (b.i >= 0) {
-    const c = b.chapters[b.i];
+    const c = b.chapters[b.i], was = c.title + c.html;
     c.title = $('#w-ch').value.trim() || `Chapter ${b.i + 1}`;
     c.html = toHtml(blocksOf(page));
+    if (c.title + c.html !== was) c.at = Date.now();
     $('#w-count').textContent = say(words(c.html));
   }
   const text = JSON.stringify({ v: 1, chapters: b.chapters });
@@ -120,6 +130,7 @@ export function flush() {
     await db.putFile(m.id, new Blob([text]));
     await db.putMeta(meta);
     if (!dirty) $('#w-state').textContent = 'Saved';
+    C.saved(45000);
   }).catch(err => { console.error(err); dirty = true; $('#w-state').textContent = 'Not saved'; C.toast('Could not save. Is the phone full?', 5000); });
   return saving;
 }
@@ -146,24 +157,24 @@ function showList() {
     li.querySelector('.more').setAttribute('aria-label', `Options for ${c.title}`);
     li.querySelector('.more').onclick = () => C.sheet(c.title, [
       i > 0 && ['Move up', () => move(i, -1)], i < book.chapters.length - 1 && ['Move down', () => move(i, 1)],
-      ['Delete chapter', () => { if (confirm(`Delete "${c.title}" and everything written in it?`)) { book.chapters.splice(i, 1); touch(); flush(); showList(); } }, 'danger'],
+      ['Delete chapter', () => { if (confirm(`Delete "${c.title}" and everything written in it?`)) { book.chapters.splice(i, 1); (book.meta.cut ||= {})[c.id] = Date.now(); touch(); flush(); showList(); } }, 'danger'],
     ]);
     ol.append(li);
   });
   $('#w-home').scrollTop = 0;
 }
-function move(i, d) { const [c] = book.chapters.splice(i, 1); book.chapters.splice(i + d, 0, c); touch(); flush(); showList(); }
+function move(i, d) { const [c] = book.chapters.splice(i, 1); book.chapters.splice(i + d, 0, c); book.meta.orderAt = Date.now(); touch(); flush(); showList(); }
 // no waiting in here: the iPhone only opens the keyboard straight from a tap
 function addChapter() {
   flush();
-  book.chapters.push({ id: uid(), title: nextName(), html: '' });
+  book.chapters.push({ id: uid(), title: nextName(), html: '', at: Date.now() }); book.meta.orderAt = Date.now();
   dirty = true;
   openChapter(book.chapters.length - 1);
   startTyping();
   touch();
 }
-$('#w-title').addEventListener('input', e => { book.meta.title = e.target.value.trim() || 'Untitled book'; touch(); });
-$('#w-author').addEventListener('input', e => { book.meta.author = C.settings.penName = e.target.value.trim(); C.saveSettings(); touch(); });
+$('#w-title').addEventListener('input', e => { book.meta.title = e.target.value.trim() || 'Untitled book'; book.meta.titleAt = Date.now(); touch(); });
+$('#w-author').addEventListener('input', e => { book.meta.author = C.settings.penName = e.target.value.trim(); book.meta.titleAt = Date.now(); C.saveSettings(); touch(); });
 for (const id of ['#w-title', '#w-author']) {
   $(id).addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) e.target.blur(); });
   $(id).addEventListener('blur', () => { if (book) $('#w-cover').replaceChildren(coverEl(book.meta)); });

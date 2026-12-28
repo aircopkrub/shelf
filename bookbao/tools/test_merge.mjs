@@ -1,6 +1,6 @@
 // node tools/test_merge.mjs : two phones, one account
 import assert from 'node:assert/strict';
-import { merge, stable, toRecord, toMeta, hash } from '../Web/merge.js';
+import { merge, mergeInfo, stable, toRecord, toMeta, hash } from '../Web/merge.js';
 const book = (o = {}) => toRecord({ id: 'x', type: 'epub', title: 'T', added: 100, opened: 200, readAt: 200, progress: .2, pos: { b: 5, f: 0 }, done: [0], doneV: 2, chapters: 5, ...o });
 const note = (id, at, o = {}) => ({ id, at: new Date(at).toISOString(), text: id, color: 'yellow', ...o });
 let n = 0;
@@ -41,4 +41,12 @@ for (let i = 0; i < 3000; i++) {
   assert.deepEqual(abc.notes, acb.notes); assert.deepEqual(abc.finishes, acb.finishes);
   for (const x of [...a.notes, ...b.notes, ...c.notes]) if (!abc.cut[x.id]) assert.ok(abc.notes.some(y => y.id === x.id));
 }
-console.log(`${n} situations and 3000 random ones: ok`);
+// books written in the app: no chapter disappears unless it was deleted, and both phones end up the same
+for (let i = 0; i < 3000; i++) {
+  const make = () => { const ids = 'abcdef'.split('').filter(() => rnd(4)).sort(() => rnd(3) - 1), cut = {}; for (const c of 'abcdef') if (!ids.includes(c) && rnd(2)) cut[c] = rnd(9); return { v: 1, title: 'T' + rnd(3), titleAt: rnd(3), author: '', paint: 1, added: 1 + rnd(3), coverAt: rnd(3), orderAt: rnd(4), cut, chapters: ids.map(id => ({ id, at: rnd(9) })) }; };
+  const a = make(), b = make(), x = mergeInfo(a, b);
+  assert.equal(stable(x), stable(mergeInfo(b, a))); assert.equal(stable(mergeInfo(x, a)), stable(x)); assert.equal(stable(mergeInfo(x, b)), stable(x));
+  const ids = x.chapters.map(c => c.id); assert.equal(new Set(ids).size, ids.length);
+  for (const c of [...a.chapters, ...b.chapters]) if (!(c.id in a.cut) && !(c.id in b.cut)) assert.ok(ids.includes(c.id));
+}
+console.log(`${n} situations and 6000 random ones: ok`);

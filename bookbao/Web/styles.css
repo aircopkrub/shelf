@@ -445,5 +445,14 @@ body:is([data-theme="dark"], [data-theme="black"]) .notes-filter .chip.active:no
 .done-count { white-space: nowrap; } .done-count i { font-style: normal; white-space: pre; }
 /* with the account button there is no room for the word on most phones */
 @media (max-width: 460px) { .lib-head:has(#btn-account:not([hidden])) .done-count i { display: none; } }
-.lib-head { gap: 8px; }
+.lib-head { gap: 8px; } .lib-head h1 { margin-right: auto; } .done-count { margin: 0; }
 @media (max-width: 380px) { .lib-tools .tab { padding-left: 14px; padding-right: 14px; } }
+
+/* one button to add a book; it opens into two */
+.add-bar { flex-direction: column; align-items: center; gap: 12px; } .add-bar.open { z-index: 7; }
+.add .ic { transition: transform .2s; } .add-bar.open .add .ic { transform: rotate(45deg); } .add-bar.open .add { background: var(--ink); color: #fff; }
+.add-scrim { position: fixed; inset: 0; z-index: 6; background: rgba(18,32,54,.42); animation: fade .18s; }
+.add-more { pointer-events: auto; width: min(300px, calc(100vw - 40px)); display: grid; gap: 10px; animation: rise .22s cubic-bezier(.2,.9,.3,1); } .add-more[hidden] { display: none; }
+.add-more button { display: flex; align-items: center; gap: 14px; min-height: 68px; padding: 10px 20px; border: 0; border-radius: 24px; background: var(--cloud); color: var(--fg); text-align: left; box-shadow: 0 8px 22px rgba(10,25,50,.22); }
+.add-more b { display: block; font-size: 18px; font-weight: 500; line-height: 1.25; } .add-more small { color: var(--muted); font-size: 14px; } .add-more .ic { flex: none; width: 26px; height: 26px; }
+@media (prefers-reduced-motion: reduce) { .add-more, .add-scrim { animation: none; } .add .ic { transition: none; } }

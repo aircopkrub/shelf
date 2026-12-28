@@ -14,6 +14,9 @@ for (const [who, name] of [[b, 'another reader'], [null, 'someone not signed in'
   is((await put(who, a.uid, K, '{}', (await (await get(a, a.uid, K)).json()).updateTime)).status, 403, `${name} changes mine`);
   is((await drop(who, a.uid, K)).status, 403, `${name} deletes mine`);
 }
+const W = 'c-0f8fad5b-d9cb-469f-a165-70867728950e_7c9e6679-7425-40de-944b-e07fc1f90ae7';
+is((await put(a, a.uid, W, '{}')).status, 200, 'save my own chapter');
+is((await get(b, a.uid, W)).status, 403, 'another reader reads my chapter');
 is((await put(a, a.uid, 'not-a-fingerprint', '{}')).status, 403, 'odd names');
 is((await put(a, a.uid, 'c'.repeat(64), '{}', '', { more: { stringValue: 'x' } })).status, 403, 'extra fields');
 is((await put(a, a.uid, 'c'.repeat(64), 'x'.repeat(960000))).status, 403, 'far too big');

@@ -9,7 +9,7 @@ import { detectType, baseName, readMeta, loadBook } from './formats.js';
 import { readPdf, scanPdf, pdfBook, PDF_TEXT_V } from './pdftext.js';
 import { track, group, statsOn, setStats } from './stats.js';
 import { initShop, shopKnown, roomFor, countShelf, askToPay, showUpgrade, closeUpgrade } from './upgrade.js';
-import { initAccount, showAccount, closeAccount, signedIn, canSignIn, nudge, sync, adopt } from './account.js';
+import { initAccount, draftDeleted, showAccount, closeAccount, signedIn, canSignIn, nudge, sync, adopt } from './account.js';
 import { showQuote, closeQuote } from './quote.js';
 import { PdfViewer, pdfThumbnail } from './pdfview.js';
 import { initNotes, renderAll as renderNotes, handleTap as noteTap, openNotesPanel, updateCount as updateNoteCount } from './notes.js';
@@ -18,7 +18,7 @@ const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
 
 /* ================= settings ================= */
-const APP_VERSION = '0.4';
+const APP_VERSION = '0.5';
 const DEFAULTS = { size: 19, line: 1.7, margin: 6, font: 'sans', theme: 'light', align: 'start', dim: 0, tap: 'off', indent: 'small' };
 const settings = { ...DEFAULTS, ...JSON.parse(localStorage.getItem('reader-settings') || '{}') };
 // one-time: side-tap scrolling used to default to on; it caused accidental jumps while reading
@@ -88,7 +88,7 @@ function renderGrid() {
   if (!list.length) {
     $('.empty-bao').innerHTML = bao('sleep');
     $('.empty-title').textContent = q ? 'No book by that name' : tab === 'pdf' ? 'No PDFs yet' : tab === 'write' ? 'Nothing written yet' : 'No books yet';
-    $('#empty p:last-child').textContent = !q && tab === 'write' ? 'Tap Write to start your own book, chapter by chapter. Send it out as Word, EPUB or PDF whenever you like.' : 'Add an EPUB, Word, text or PDF file from your phone. It stays on this phone and works with no internet.';
+    $('#empty p:last-child').textContent = !q && tab === 'write' ? 'Tap Add a book, then Write a book, to start your own book, chapter by chapter. Send it out as Word, EPUB or PDF whenever you like.' : 'Add an EPUB, Word, text or PDF file from your phone. It stays on this phone and works with no internet.';
   }
   for (const m of list) {
     const card = document.createElement('div');
@@ -217,7 +217,7 @@ function showMenu(id) {
     }
     if (a === 'save') saveCopy(m);
     const kept = !draft && finishesOf(m).length;
-    if (a === 'delete' && confirm(`Delete "${m.title}" from this phone? ${signedIn() && !draft ? 'Your place and notes stay in your account.' : 'Its notes go too.'}${kept ? ' It stays in your finished count.' : ''}`)) { m.finishes = finishesOf(m); if (signedIn() && !draft) { await db.retire(m, kept ? { gone: true } : { away: true }); } else if (kept) await db.retire(m); else await db.remove(id); track('Book.deleted', { kind: m.type }); refreshLibrary(); nudge(); }
+    if (a === 'delete' && confirm(`Delete "${m.title}" from ${signedIn() && draft ? 'this phone and your account' : 'this phone'}? ${draft ? 'Everything written in it goes too.' : signedIn() ? 'Your place and notes stay in your account.' : 'Its notes go too.'}${kept ? ' It stays in your finished count.' : ''}`)) { m.finishes = finishesOf(m); if (signedIn() && !draft) { await db.retire(m, kept ? { gone: true } : { away: true }); } else if (kept) await db.retire(m); else { await db.remove(id); if (draft) draftDeleted(id); } track('Book.deleted', { kind: m.type }); refreshLibrary(); nudge(); }
   });
 }
 
@@ -350,8 +350,11 @@ $('#sort').value = localStorage.getItem('reader-sort') || 'recent';
 // iOS Files greys out .epub/.docx for some type filters, so let every file be picked there and validate after.
 if (IS_IOS) $('#file-input').removeAttribute('accept');
 const pick = async () => { await shopKnown(); if (!roomFor(items)) return showUpgrade({ from: 'add' });  if (native) native('pick'); else $('#file-input').click(); };
-$('#btn-add').addEventListener('click', pick);
-$('#btn-write').addEventListener('click', () => newBook().catch(err => { console.error(err); toast('Could not start a book', 4000); }));
+const addMenu = on => { $('.add-bar').classList.toggle('open', on); $('#add-more').hidden = $('#add-scrim').hidden = !on; $('#btn-add').setAttribute('aria-expanded', on); $('.add-word').textContent = on ? 'Close' : 'Add a book'; };
+$('#btn-add').addEventListener('click', () => { haptic('light'); addMenu($('#add-more').hidden); });
+$('#add-scrim').addEventListener('click', () => addMenu(false));
+$('#btn-upload').addEventListener('click', () => { addMenu(false); pick(); });
+$('#btn-write').addEventListener('click', () => addMenu(false) || newBook().catch(err => { console.error(err); toast('Could not start a book', 4000); }));
 $('#file-input').addEventListener('change', e => { addFiles([...e.target.files]); e.target.value = ''; });
 
 let dragDepth = 0;
@@ -1601,7 +1604,7 @@ onNative('import', async e => {
 });
 onNative('back', () => { // swipe from the left edge
   if (closeQuote() || closeUpgrade() || closeAccount() || closeFinish()) return;
-  if ($('.menu')) closeMenu();
+  if ($('.menu')) closeMenu(); else if (!$('#add-more').hidden) addMenu(false);
   else if ($$('.panel').some(p => !p.hidden)) closePanels();
   else if (!$('#anno-edit').hidden) $('#anno-edit').hidden = true;
   else if (!$('#p-toc').hidden) togglePdfToc();
@@ -1632,7 +1635,7 @@ document.addEventListener('visibilitychange', () => { // put away: save now. bac
   sync();
 });
 if (native) document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') loadVoices(); });
-initWriting({ settings, saveSettings, toast, busy, sheet, showView, changeCover, finishWriting, share: (blob, name) => shareBlob(blob, name), refresh: () => { showTab('write'); return refreshLibrary(); }, read: id => openItem(id, true) });
+initWriting({ saved: ms => nudge(ms), settings, saveSettings, toast, busy, sheet, showView, changeCover, finishWriting, share: (blob, name) => shareBlob(blob, name), refresh: () => { showTab('write'); return refreshLibrary(); }, read: id => openItem(id, true) });
 globalThis.__baoCurrent = () => current; // for automated tests
 
 initNotes({

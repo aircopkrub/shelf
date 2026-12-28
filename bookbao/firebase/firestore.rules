@@ -1,13 +1,14 @@
 rules_version = '2';
 
 // Everyone can read and change only what they saved themselves. Nothing is shared.
+// 64 letters: the place and notes in one book. w-, c-, p-: a book written in the app, its chapters and its cover.
 service cloud.firestore {
   match /databases/{database}/documents {
     match /readers/{uid}/books/{book} {
       function mine() { return request.auth != null && request.auth.uid == uid; }
       allow read, delete: if mine();
       allow create, update: if mine()
-        && book.matches('^[0-9a-f]{64}$')
+        && book.matches('^([0-9a-f]{64}|[wcp]-[0-9a-z-]{6,40}(_[0-9a-z-]{6,40})?)$')
         && request.resource.data.keys().hasOnly(['data', 'at'])
         && request.resource.data.data is string && request.resource.data.data.size() <= 950000
         && request.resource.data.at == request.time;

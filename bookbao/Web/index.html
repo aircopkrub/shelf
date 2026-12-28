@@ -29,6 +29,7 @@
 <symbol id="i-next" viewBox="0 0 24 24"><path d="M6 6v12l9-6z" fill="currentColor"/><path d="M18 6v12"/></symbol>
 <symbol id="i-share" viewBox="0 0 24 24"><path d="M12 15V3.500M8 7l4-3.500L16 7M6 11H5v9.500h14V11h-1"/></symbol>
 <symbol id="i-undo" viewBox="0 0 24 24"><path d="M8 5L3.500 9.500L8 14M4 9.500h10a5.500 5.500 0 0 1 0 11h-3"/></symbol>
+<symbol id="i-up" viewBox="0 0 24 24"><path d="M12 15.500V4M7.500 8.500L12 4l4.500 4.500M4.500 15v4.500h15V15"/></symbol>
 <symbol id="i-me" viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="4"/><path d="M4.500 20c1-4 4-6 7.500-6s6.500 2 7.500 6"/></symbol>
 <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.500l4.5 4.500L19 7.5"/></symbol>
 </defs></svg>
@@ -78,9 +79,13 @@
   <button id="btn-unlock" class="unlock" type="button" hidden><span>5 free books used</span><b>Get unlimited</b></button>
     <footer class="lib-foot"><span id="storage-info"></span><button id="btn-stats" type="button"></button></footer>
   </div>
+  <div id="add-scrim" class="add-scrim" hidden></div>
   <div class="add-bar">
-    <button id="btn-add" class="add" type="button"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg> Add a book</button>
-    <button id="btn-write" class="add second" type="button"><svg class="ic" aria-hidden="true"><use href="#i-notes"/></svg> Write</button>
+    <div id="add-more" class="add-more" hidden>
+      <button id="btn-upload" type="button"><svg class="ic" aria-hidden="true"><use href="#i-up"/></svg><span><b>Upload a file</b><small>EPUB, Word, PDF or text</small></span></button>
+      <button id="btn-write" type="button"><svg class="ic" aria-hidden="true"><use href="#i-notes"/></svg><span><b>Write a book</b><small>Start with a blank page</small></span></button>
+    </div>
+    <button id="btn-add" class="add" type="button" aria-expanded="false" aria-controls="add-more"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg> <span class="add-word">Add a book</span></button>
   </div>
   <input id="cover-input" type="file" accept="image/*" hidden>
   <input id="file-input" type="file" multiple hidden

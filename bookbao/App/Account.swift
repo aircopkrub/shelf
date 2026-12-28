@@ -194,7 +194,7 @@ final class Account: NSObject {
     }
 
     private func path(_ book: String) throws -> String {
-        guard book.count == 64, book.allSatisfy({ "0123456789abcdef".contains($0) }) else { throw Problem("Not a book") }
+        guard book.range(of: "^([0-9a-f]{64}|[wcp]-[0-9a-z-]{6,40}(_[0-9a-z-]{6,40})?)$", options: .regularExpression) != nil else { throw Problem("Not a book") }
         return "\(folder)/books/\(book)"
     }
 

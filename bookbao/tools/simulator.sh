@@ -51,7 +51,7 @@ for t in scan scrambled; do
 shot 21-$t 70 "$H $PDFS window.confirm=()=>true;await w(1000);await pdf('$t');\$('[data-action=text]').click();const t0=Date.now();await w(400);while(!\$('#busy').hidden&&Date.now()-t0<60000)await w(200);const c=__baoCurrent();return '$t '+(Date.now()-t0)+'ms of '+c.meta.pages+' pages, '+c.meta.mode+' '+c.toc?.length+' chapters: '+c.toc?.map(e=>e.label).join('/')+' | '+\$('#r-content').innerText.slice(0,260)+' | '+\$('#toast').textContent"
 done
 shot 22-finished 14 "$H await w(1000);for(const t of ['Lighthouse','雨の町']){[...document.querySelectorAll('.card')].find(c=>c.textContent.includes(t)).querySelector('.more').click();await w(300);\$('[data-a=finish]')?.click();await w(900);[...document.querySelectorAll('#finish button')].at(-1)?.click();await w(500)}\$('#btn-done').click();await w(600);return \$('.s-num').textContent+' '+\$('.s-more').textContent"
-FREE=1 shot 23-limit 13 "$H await w(1500);const n=document.querySelectorAll('.card').length,l=\$('#btn-unlock').textContent;\$('#btn-add').click();await w(5000);return l+' '+\$('.up-line')?.textContent+' / '+\$('#upgrade [data-u=buy]')?.textContent+' / '+\$('.up-once')?.textContent"
+FREE=1 shot 23-limit 13 "$H await w(1500);const n=document.querySelectorAll('.card').length,l=\$('#btn-unlock').textContent;\$('#btn-add').click();await w(200);\$('#btn-upload').click();await w(5000);return l+' '+\$('.up-line')?.textContent+' / '+\$('#upgrade [data-u=buy]')?.textContent+' / '+\$('.up-once')?.textContent"
 find "$(dirname "$DOCS")/tmp/share" -type f -exec cp {} shots/ \; 2>/dev/null || true
 
 # the account, on Firebase's test servers: read a little, then a "new phone" (deleted and installed again) with the same book
@@ -62,7 +62,8 @@ if [ -e /tmp/bookbao-test-servers ]; then
   xcrun simctl uninstall "$DEV" $ID; xcrun simctl install "$DEV" "$APP"
   shot 26-new-phone 15 "$H await w(1000);const cards=document.querySelectorAll('.card').length;\$('#btn-account').click();await w(300);const out=!!\$('[data-u=in]');\$('[data-u=in]')?.click();await w(4500);\$('#toast').hidden=true;return 'cards '+cards+' signed out '+out+' waiting '+document.querySelectorAll('.a-book').length+' '+\$('#btn-done').textContent"
   cp /tmp/books/*.epub "$(xcrun simctl get_app_container "$DEV" $ID data)/Documents/" 2>/dev/null || true
-  shot 27-welcome-back 12 "$H await w(4500);const m=JSON.parse(await webkit.messageHandlers.bao.postMessage({name:'allMeta'})).filter(m=>!m.away&&!m.gone);return 'signed in '+\$('#btn-account').classList.contains('on')+' '+\$('#toast').textContent+' | '+m.map(m=>m.title+' '+Math.round(m.progress*100)+'% notes '+(m.notes||[]).length).join(', ')"
+  shot 27-welcome-back 12 "$H await w(4500);const m=JSON.parse(await webkit.messageHandlers.bao.postMessage({name:'allMeta'})).filter(m=>!m.away&&!m.gone);return 'signed in '+\$('#btn-account').classList.contains('on')+' '+\$('#toast').textContent+' | '+m.map(m=>m.type==='draft'?'WRITTEN '+m.title+' '+m.chapters+' chapters '+m.words+' words':m.title+' '+Math.round(m.progress*100)+'% notes '+(m.notes||[]).length).join(', ')"
+  shot 29-add 9 "$H await w(1200);\$('#btn-add').click();await w(600);return 'choices '+\$('#add-more').innerText.replace(/\n+/g,' ')"
   xcrun simctl uninstall "$DEV" $ID; xcrun simctl install "$DEV" "$APP"
   unset SIMCTL_CHILD_BAO_TEST_SERVER SIMCTL_CHILD_BAO_TEST_READER
   cp /tmp/books/light.epub "$(xcrun simctl get_app_container "$DEV" $ID data)/Documents/" 2>/dev/null; shot 28-no-account 9 "$H await w(3000);return 'account button hidden: '+\$('#btn-account').hidden+' books '+document.querySelectorAll('.card').length"

@@ -57,7 +57,8 @@ Each push to a `claude/` branch builds the app on GitHub and keeps simulator pic
 ## The optional account
 
 Signing in is only for people who want it. It saves the place in every book, highlights and notes, and the finished books,
-so a new phone can carry on. The book files, covers and the reader's own writing stay on the phone. A new phone recognises a
+so a new phone can carry on. Books written in the app are saved as a whole, chapter by chapter (`Web/drafts.js`). Uploaded files
+and their covers are never stored. A new phone recognises a
 book by its file: add the same file and the place and notes are back.
 
 It stays hidden until these three are filled in at the bottom of `Config/Base.xcconfig`:
@@ -74,4 +75,4 @@ paid account is approved. Deleting the account inside the app is already there.
 
 How it works: `App/Account.swift` talks to Google and Firebase, `Web/account.js` decides when to save, `Web/merge.js` combines
 two phones. Tests: `node tools/test_merge.mjs`, and with Firebase's test servers running `tools/test_rules.mjs`,
-`tools/test_two_phones.cjs` and `Tests/AccountTests.swift`.
+`tools/test_two_phones.cjs`, `tools/test_writing.cjs` and `Tests/AccountTests.swift`.

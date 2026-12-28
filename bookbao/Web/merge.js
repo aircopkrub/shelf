@@ -63,3 +63,17 @@ export function merge(a, b, first = false) {
     notes: [...notes.values()].sort((x, y) => (x.id < y.id ? -1 : 1)),
   };
 }
+
+// a book written in the app: its title and the order of its chapters (the chapters themselves are merged in drafts.js)
+export function mergeInfo(a, b) {
+  const later = (k, by) => ((a[k] || 0) > (b[k] || 0) ? a : (b[k] || 0) > (a[k] || 0) ? b : stable(by(a)) >= stable(by(b)) ? a : b);
+  const t = later('titleAt', x => [x.title, x.author, x.paint]), o = later('orderAt', x => x.chapters.map(c => c.id)), other = o === a ? b : a, cut = {}, at = {};
+  for (const x of [a, b]) { for (const id in x.cut) cut[id] = max(cut[id], x.cut[id]); for (const c of x.chapters) at[c.id] = max(at[c.id], c.at); }
+  const ids = o.chapters.map(c => c.id);
+  other.chapters.forEach((c, i) => { if (!ids.includes(c.id)) { const before = other.chapters.slice(0, i).reverse().find(x => ids.includes(x.id)); ids.splice(before ? ids.indexOf(before.id) + 1 : 0, 0, c.id); } });
+  const alive = ids.filter(id => !(id in cut) || at[id] > cut[id]); // changed after it was deleted elsewhere: it stays
+  for (const id of alive) delete cut[id];
+  // an order neither phone had, or a draw: make it the newest, so it is settled for both
+  const line = x => x.chapters.map(c => c.id).join(), mixed = alive.join() !== line(o) || (a.orderAt === b.orderAt && line(a) !== line(b));
+  return { v: 1, title: t.title, titleAt: max(a.titleAt, b.titleAt), author: t.author, paint: t.paint, added: a.added && b.added ? Math.min(a.added, b.added) : max(a.added, b.added), coverAt: max(a.coverAt, b.coverAt), orderAt: max(a.orderAt, b.orderAt) + (mixed ? 1 : 0), cut, chapters: alive.map(id => ({ id, at: at[id] || 0 })) };
+}

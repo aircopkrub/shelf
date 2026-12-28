@@ -5,6 +5,7 @@ import { bao, hop } from './bao.js';
 import { native, onNative, haptic } from './native.js';
 import { track } from './stats.js';
 import { db } from './db.js';
+import { syncDrafts, isDraftKey } from './drafts.js';
 import { toRecord, toMeta, merge, stable, hash, MAX_BYTES } from './merge.js';
 
 const call = native ? async (name, args) => JSON.parse(await native(name, args) || 'null') : (name, args) => window.__cloud(name, args);
@@ -85,19 +86,21 @@ async function go(who) {
   }
   same();
   let changed = false, held = false;
-  const { docs } = await call('cloudChanges', { since: state.since || '' });
+  const all = (await call('cloudChanges', { since: state.since || '' })).docs, docs = all.filter(d => !isDraftKey(d.key));
   same();
   let last = state.since || '';
+  for (const d of all) if (d.at > last) last = d.at;
   for (const d of docs) {
-    if (d.at > last) last = d.at;
     if (state.rev?.[d.key]?.t === d.rev) continue;
     const r = await receive(d, byKey);
     if (r === null) held = true; else changed ||= r;
   }
+  const own = await syncDrafts({ state, keep, call, same, C }, all.filter(d => isDraftKey(d.key)));
+  held ||= own.held; changed ||= own.changed;
   // a little overlap, for two phones saving in the same moment
   if (!held && last) { state.since = last; keep(); }
 
-  let big = '';
+  let big = own.big && `"${own.big}" is too big to save to your account. It is still on this phone.`;
   for (const [key, ids] of byKey) {
     if (asked.has(key)) continue;
     for (let tries = 0; tries < 4; tries++) {
@@ -105,7 +108,7 @@ async function go(who) {
       if (!metas.length) break;
       const rec = metas.map(toRecord).reduce((a, b) => merge(a, b)), data = stable(rec), h = hash(data), known = state.rev?.[key];
       if (known?.h === h) break;
-      if (new TextEncoder().encode(data).length > MAX_BYTES) { big = rec.title; break; }
+      if (new TextEncoder().encode(data).length > MAX_BYTES) { big = `The notes in "${rec.title}" are too big to save to your account. They are still on this phone.`; break; }
       // a note that was there last time and wasn't deleted by anyone must not get lost: look again first
       const missing = known?.n?.some(id => !rec.cut[id] && !rec.notes.some(n => n.id === id));
       const r = missing ? { conflict: true } : await call('cloudPut', { key, data, rev: known?.t || '' });
@@ -118,7 +121,7 @@ async function go(who) {
     }
   }
   if (changed) C.refresh();
-  if (big) throw new Error(`The notes in "${big}" are too big to save to your account. They are still on this phone.`);
+  if (big) throw new Error(big);
 }
 function known_(key, t, h, rec) { (state.rev ||= {})[key] = { t, h, n: rec.notes.map(n => n.id) }; keep(); }
 
@@ -162,6 +165,9 @@ async function receive(d, byKey) {
   return changed;
 }
 const place = r => (r.finishes.length ? { gone: true, away: false } : { gone: false, away: true });
+
+// a book written here was deleted: also from the account and the other phones
+export function draftDeleted(id) { if (!signedIn()) return; (state.gone ||= {})[id] = Date.now(); keep(); nudge(300); }
 
 /* ---------- signing in and out ---------- */
 async function signIn(root) {
@@ -227,8 +233,8 @@ async function draw() {
   if (!signedIn()) {
     root.innerHTML = `<button class="up-bao" type="button" aria-label="Bao">${bao('wave')}</button>
       <h2>Keep your place on any phone</h2><p class="up-line">Sign in if you'd like Bao to remember for you. Bookbao works just the same without it.</p>
-      <ul><li>Where you are in every book</li><li>Your highlights and notes</li><li>Every book you've finished</li></ul>
-      <div class="up-acts"><p class="up-small">Your book files stay on your phone. On a new phone, add the same files and carry on from the same page. Only you can see what's saved.</p>
+      <ul><li>Your place in every book</li><li>Your highlights and notes</li><li>How many books you've finished</li><li>The books you write in Bookbao</li></ul>
+      <div class="up-acts"><p class="up-small">Files you upload are never stored. On a new phone, add the same file and carry on from the same page. Only you can see what's saved.</p>
       <button class="btn google" type="button" data-u="in">${G}<span>Sign in with Google</span></button><button class="btn" type="button" data-u="close">Not now</button></div>`;
     return;
   }
@@ -237,7 +243,7 @@ async function draw() {
     <div class="up-acts"><button class="btn primary" type="button" data-u="close">Done</button><button class="btn" type="button" data-u="now">Save now</button>
     <div class="a-row"><button class="up-restore" type="button" data-u="out">Sign out</button><button class="up-restore a-del" type="button" data-u="delete">Delete my account</button></div></div>`;
   root.querySelector('.a-who').textContent = state.email;
-  root.querySelector('.a-state').textContent = running ? 'Saving…' : problem || (state.saved ? `Saved ${ago(state.saved)}. Your own writing and the book files are only on this phone.` : '');
+  root.querySelector('.a-state').textContent = running ? 'Saving…' : problem || (state.saved ? `Saved ${ago(state.saved)}. Files you upload are only on this phone.` : '');
   if (list.length) {
     const w = root.querySelector('.a-wait'), h = document.createElement('h3'), p = document.createElement('p');
     h.textContent = 'Waiting for their file'; p.textContent = 'Add the same file on this phone and you carry on from here.'; w.append(h, p);
