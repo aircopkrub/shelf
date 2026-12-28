@@ -10,7 +10,7 @@ const { chromium, devices } = require('playwright'), assert = require('node:asse
     await p.exposeFunction('__cloud', (n, a) => cloud.call(n, a)); await p.goto('http://localhost:8123/index.html'); await p.waitForTimeout(500);
     const x = { p, said, net: cloud.net, w: ms => p.waitForTimeout(ms), shot: async n => pics && p.screenshot({ path: `${pics}/wr-${n}.png` }) };
     x.sync = async () => { await p.evaluate(async () => { await (await import('./account.js')).sync(); }); await x.w(150); };
-    x.signIn = async () => { await p.click('#btn-account'); await p.click('[data-u=in]'); await x.w(1200); await p.evaluate(() => document.querySelector('#account [data-u=close]').click()); };
+    x.signIn = async () => { await p.click('#btn-account'); await p.click('[data-u=google]'); await x.w(1200); await p.evaluate(() => document.querySelector('#account [data-u=close]').click()); };
     x.books = () => p.evaluate(async () => { const { db } = await import('./db.js'); const out = []; for (const m of await db.allMeta()) if (m.type === 'draft') out.push({ ...m, ownCover: !!m.ownCover, ch: JSON.parse(await (await db.getFile(m.id)).text()).chapters.map(c => `${c.title}:${c.html.replace(/<[^>]+>/g, '')}`) }); return out; });
     x.open = async () => { await p.evaluate(() => { document.querySelector('.tab[data-tab=write]').click(); document.querySelector('.card .open').click(); }); await x.w(400); };
     x.chapter = async (i, add) => { await p.click(`#w-list li:nth-child(${i}) .w-open`); await x.type(add); };

@@ -72,6 +72,18 @@ final class AccountTests: XCTestCase {
         XCTAssertEqual(Account(testServer: "127.0.0.1").email, "")
     }
 
+    func testSignInWithApple() async throws {
+        let who = "\(UUID().uuidString.lowercased())@example.com"
+        let a = Account(testServer: "127.0.0.1", reader: who)
+        let r = try await a.handle(["name": "signIn", "with": "apple"]) as? [String: Any]
+        XCTAssertEqual(r?["with"] as? String, "apple")
+        let later = try await Account(testServer: "127.0.0.1", reader: who).handle(["name": "account"]) as? [String: Any]
+        XCTAssertEqual(later?["with"] as? String, "apple")
+        _ = try await put(a, "{}")
+        _ = try await a.handle(["name": "deleteAccount"])
+        XCTAssertEqual(a.email, "")
+    }
+
     func testHelpers() throws {
         XCTAssertEqual(Account.earlier("2026-12-28T01:44:02.123456Z"), "2026-12-28T01:42:02Z")
         XCTAssertEqual(Account.earlier("2026-12-28T01:44:02Z"), "2026-12-28T01:42:02Z")

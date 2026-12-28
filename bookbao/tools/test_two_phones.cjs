@@ -18,7 +18,7 @@ const { chromium, devices } = require('playwright'), assert = require('node:asse
     x.open = async t => { await p.evaluate(t => [...document.querySelectorAll('.card')].find(c => c.textContent.includes(t)).querySelector('.open').click(), t); await x.w(1200); };
     x.close = async () => { await p.evaluate(() => document.querySelector('#r-top [data-action=close]').click()); await x.w(900); await x.sync(); };
     x.menu = async (t, a) => { await p.evaluate(t => [...document.querySelectorAll('.card')].find(c => c.textContent.includes(t)).querySelector('.more').click(), t); await x.w(150); await p.click(`[data-a=${a}]`); await x.w(700); };
-    x.signIn = async () => { await p.click('#btn-account'); await x.w(200); await p.click('[data-u=in]'); await x.w(2000); };
+    x.signIn = async () => { await p.click('#btn-account'); await x.w(200); await p.click('[data-u=apple]'); await x.w(2000); };
     x.done = async () => { await p.evaluate(() => document.querySelector('#account [data-u=close]')?.click()); await x.w(150); };
     x.mark = async (n, color = 'yellow') => { await p.evaluate(n => { const t = [...document.querySelectorAll('#r-content p')].filter(e => e.offsetParent && e.textContent.length > 25)[n].firstChild, r = document.createRange(); r.setStart(t, 0); r.setEnd(t, 20); const s = getSelection(); s.removeAllRanges(); s.addRange(r); }, n); await x.w(300); await p.evaluate(c => document.querySelector(`#sel-bar [data-color=${c}]`).click(), color); await x.w(300); };
     return x;

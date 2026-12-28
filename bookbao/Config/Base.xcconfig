@@ -1,6 +1,6 @@
-// The app's id. ".dev" keeps the final id free for the paid Apple account.
-BAO_ID = com.aircopkrub.bookbao.dev
-MARKETING_VERSION = 0.5
+// The app's id, registered in the Apple Developer account with Sign in with Apple.
+BAO_ID = com.aircopkrub.bookbao
+MARKETING_VERSION = 0.6
 CURRENT_PROJECT_VERSION = 1
 // Anonymous counts through telemetrydeck.com. Copy both from its dashboard; while they are empty nothing is counted or sent.
 STATS_APP =

@@ -1,6 +1,6 @@
 // The optional account: keeps your place, notes and finished books, so another phone can carry on.
 // Without signing in nothing here runs and nothing is sent. The book files themselves never leave the phone.
-// Swift (App/Account.swift) does the talking to Google and Firebase; tests put their own `__cloud` in its place.
+// Swift (App/Account.swift) does the talking to Apple, Google and Firebase; tests put their own `__cloud` in its place.
 import { bao, hop } from './bao.js';
 import { native, onNative, haptic } from './native.js';
 import { track } from './stats.js';
@@ -12,7 +12,7 @@ const call = native ? async (name, args) => JSON.parse(await native(name, args) 
 // what this phone knows about the account: rev = per book, the version it last saw there
 let state = JSON.parse(localStorage.getItem('account') || '{}');
 const keep = () => localStorage.setItem('account', JSON.stringify(state));
-let C, possible = false, problem = '', running = null, again = false, timer = 0, due = 0;
+let C, possible = false, google = false, problem = '', running = null, again = false, timer = 0, due = 0;
 const asked = new Set(); // books with a "go there?" question on screen
 
 export const signedIn = () => !!state.email;
@@ -24,8 +24,8 @@ export async function initAccount(ctx) {
   onNative('signedOut', () => { forget(); C.toast('You were signed out. Sign in again to keep saving your place.', 5000); });
   if (!native && !window.__cloud) return;
   try {
-    const a = await call('account'); possible = a.possible;
-    if (possible && a.email) { state.email = a.email; keep(); sync(); } else if (state.email) await forget();
+    const a = await call('account'); possible = a.possible; google = a.google;
+    if (possible && a.email) { state.email = a.email; state.with = a.with; keep(); sync(); } else if (state.email) await forget();
   } catch (err) { console.warn('Account', err); }
   C.refresh();
 }
@@ -170,14 +170,15 @@ const place = r => (r.finishes.length ? { gone: true, away: false } : { gone: fa
 export function draftDeleted(id) { if (!signedIn()) return; (state.gone ||= {})[id] = Date.now(); keep(); nudge(300); }
 
 /* ---------- signing in and out ---------- */
-async function signIn(root) {
+const maker = () => (state.with === 'apple' ? 'Apple' : 'Google');
+async function signIn(root, w) {
   root.classList.add('working');
   try {
-    const a = await call('signIn');
-    if (!a?.email) return; // closed Google's page
-    state = { email: a.email }; keep(); haptic('success'); track('Account.signedIn');
+    const a = await call('signIn', { with: w });
+    if (!a?.email) return; // closed Apple's or Google's page
+    state = { email: a.email, with: a.with }; keep(); haptic('success'); track('Account.signedIn');
     draw(); await sync(); C.refresh();
-  } catch (err) { C.toast(/offline/i.test(text(err)) ? 'No internet right now. Please try again later.' : 'Signing in didn\'t work. Please try again.', 5000); console.warn(text(err)); } finally { root.classList.remove('working'); draw(); }
+  } catch (err) { C.toast(/offline/i.test(text(err)) ? 'No internet right now. Please try again later.' : /other way/.test(text(err)) ? `This email already has a Bookbao account. Please sign in with ${w === 'apple' ? 'Google' : 'Apple'}.` : 'Signing in didn\'t work. Please try again.', 5000); console.warn(text(err)); } finally { root.classList.remove('working'); draw(); }
 }
 // this phone goes back to how it is without an account; the books on it stay, with their notes and places
 async function forget() {
@@ -196,17 +197,18 @@ async function signOut() {
   C.toast('Signed out. Your books stay on this phone.', 4000);
 }
 async function deleteAccount(root) {
-  if (!confirm('Delete your account? Everything saved in it is erased for good. The books on this phone stay. Google will ask you to sign in once more.')) return;
+  if (!confirm(`Delete your account? Everything saved in it is erased for good. The books on this phone stay. ${maker()} will ask you to sign in once more.`)) return;
   root.classList.add('working');
   try {
     const r = await call('deleteAccount');
     if (r?.cancelled) return;
     await forget(); track('Account.deleted'); C.toast('Your account and everything in it is deleted.', 5000);
-  } catch (err) { C.toast(/other/.test(text(err)) ? 'That was a different Google account, so nothing was deleted.' : 'Deleting didn\'t finish. Please try again.', 5000); } finally { root.classList.remove('working'); draw(); }
+  } catch (err) { C.toast(/other/.test(text(err)) ? `That was a different ${maker()} account, so nothing was deleted.` : 'Deleting didn\'t finish. Please try again.', 5000); } finally { root.classList.remove('working'); draw(); }
 }
 
 const waiting = async () => (await db.allMeta()).filter(m => m.away).sort((a, b) => b.opened - a.opened);
 export function closeAccount() { const a = document.getElementById('account'); a?.remove(); return !!a; }
+const A = '<svg viewBox="0 0 24 24" width="21" height="21" fill="currentColor" aria-hidden="true"><path d="M17.050 20.280c-.98.95-2.050.8-3.080.35-1.090-.46-2.090-.48-3.240 0-1.440.62-2.200.44-3.060-.35C2.790 15.250 3.510 7.590 9.050 7.310c1.350.07 2.290.74 3.080.8 1.180-.24 2.310-.93 3.570-.84 1.510.12 2.650.72 3.400 1.800-3.120 1.870-2.380 5.980.48 7.130-.57 1.500-1.310 2.990-2.540 4.090zM12.030 7.250c-.15-2.230 1.660-4.070 3.740-4.250.29 2.580-2.340 4.500-3.740 4.250z"/></svg>';
 const G = '<svg viewBox="0 0 48 48" width="20" height="20" aria-hidden="true"><path fill="#EA4335" d="M24 9.500c3.540 0 6.710 1.220 9.210 3.600l6.850-6.850C35.900 2.380 30.470 0 24 0 14.620 0 6.510 5.380 2.560 13.220l7.980 6.190C12.430 13.720 17.740 9.500 24 9.500z"/><path fill="#4285F4" d="M46.980 24.550c0-1.570-.15-3.090-.38-4.550H24v9.020h12.940c-.58 2.960-2.260 5.480-4.780 7.180l7.730 6c4.510-4.180 7.090-10.360 7.090-17.650z"/><path fill="#FBBC05" d="M10.530 28.590c-.48-1.450-.76-2.990-.76-4.590s.27-3.140.76-4.590l-7.980-6.190C.92 16.460 0 20.120 0 24c0 3.880.92 7.540 2.560 10.780l7.970-6.190z"/><path fill="#34A853" d="M24 48c6.480 0 11.930-2.130 15.890-5.810l-7.730-6c-2.150 1.450-4.920 2.300-8.160 2.300-6.260 0-11.570-4.220-13.470-9.910l-7.980 6.190C6.510 42.620 14.620 48 24 48z"/></svg>';
 export function showAccount() {
   closeAccount(); track('Account.shown');
@@ -216,7 +218,7 @@ export function showAccount() {
     if (b.classList.contains('up-bao')) { hop(b); haptic('light'); return; }
     const a = b.dataset.u;
     if (a === 'close') closeAccount();
-    if (a === 'in') signIn(root);
+    if (a === 'apple' || a === 'google') signIn(root, a);
     if (a === 'now') sync();
     if (a === 'out') { b.disabled = true; await signOut().catch(err => { console.warn(err); C.toast('Signing out didn\'t work. Please try again.'); }); b.disabled = false; }
     if (a === 'delete') deleteAccount(root);
@@ -235,7 +237,7 @@ async function draw() {
       <h2>Keep your place on any phone</h2><p class="up-line">Sign in if you'd like Bao to remember for you. Bookbao works just the same without it.</p>
       <ul><li>Your place in every book</li><li>Your highlights and notes</li><li>How many books you've finished</li><li>The books you write in Bookbao</li></ul>
       <div class="up-acts"><p class="up-small">Files you upload are never stored. On a new phone, add the same file and carry on from the same page. Only you can see what's saved.</p>
-      <button class="btn google" type="button" data-u="in">${G}<span>Sign in with Google</span></button><button class="btn" type="button" data-u="close">Not now</button></div>`;
+      <button class="btn with apple" type="button" data-u="apple">${A}<span>Sign in with Apple</span></button>${google ? `<button class="btn with google" type="button" data-u="google">${G}<span>Sign in with Google</span></button>` : ''}<button class="btn" type="button" data-u="close">Not now</button></div>`;
     return;
   }
   root.innerHTML = `<button class="up-bao" type="button" aria-label="Bao">${bao('read')}</button>

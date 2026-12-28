@@ -3,7 +3,7 @@
 set -e
 cd "$(dirname "$0")/.."
 APP=build/Build/Products/Debug-iphonesimulator/Bookbao.app
-ID=com.aircopkrub.bookbao.dev
+ID=com.aircopkrub.bookbao
 mkdir -p shots
 DEV=$(xcrun simctl list devices available -j | python3 -c "
 import json,sys
@@ -59,9 +59,9 @@ find "$(dirname "$DOCS")/tmp/share" -type f -exec cp {} shots/ \; 2>/dev/null ||
 if [ -e /tmp/bookbao-test-servers ]; then
   export SIMCTL_CHILD_BAO_TEST_SERVER=127.0.0.1 SIMCTL_CHILD_BAO_TEST_READER=pin@example.com
   shot 24-sign-in 9 "$H await w(1200);\$('#btn-account').click();await w(700);return 'button hidden '+\$('#btn-account').hidden+' '+\$('#account h2').textContent"
-  shot 25-signed-in 16 "$H await w(1000);\$('#btn-account').click();await w(300);\$('[data-u=in]').click();await w(4500);\$('#toast').hidden=true;return \$('.a-who')?.textContent+' '+\$('.a-state')?.textContent"
+  shot 25-signed-in 16 "$H await w(1000);\$('#btn-account').click();await w(300);\$('[data-u=apple]').click();await w(4500);\$('#toast').hidden=true;return \$('.a-who')?.textContent+' '+\$('.a-state')?.textContent"
   xcrun simctl uninstall "$DEV" $ID; xcrun simctl install "$DEV" "$APP"
-  shot 26-new-phone 15 "$H await w(1000);const cards=document.querySelectorAll('.card').length;\$('#btn-account').click();await w(300);const out=!!\$('[data-u=in]');\$('[data-u=in]')?.click();await w(4500);\$('#toast').hidden=true;return 'cards '+cards+' signed out '+out+' waiting '+document.querySelectorAll('.a-book').length+' '+\$('#btn-done').textContent"
+  shot 26-new-phone 15 "$H await w(1000);const cards=document.querySelectorAll('.card').length;\$('#btn-account').click();await w(300);const out=!!\$('[data-u=apple]');\$('[data-u=apple]')?.click();await w(4500);\$('#toast').hidden=true;return 'cards '+cards+' signed out '+out+' waiting '+document.querySelectorAll('.a-book').length+' '+\$('#btn-done').textContent"
   cp /tmp/books/*.epub "$(xcrun simctl get_app_container "$DEV" $ID data)/Documents/" 2>/dev/null || true
   shot 27-welcome-back 12 "$H await w(4500);const m=JSON.parse(await webkit.messageHandlers.bao.postMessage({name:'allMeta'})).filter(m=>!m.away&&!m.gone);return 'signed in '+\$('#btn-account').classList.contains('on')+' '+\$('#toast').textContent+' | '+m.map(m=>m.type==='draft'?'WRITTEN '+m.title+' '+m.chapters+' chapters '+m.words+' words':m.title+' '+Math.round(m.progress*100)+'% notes '+(m.notes||[]).length).join(', ')"
   shot 29-add 9 "$H await w(1200);\$('#btn-add').click();await w(600);return 'choices '+\$('#add-more').innerText.replace(/\n+/g,' ')"

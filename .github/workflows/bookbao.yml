@@ -1,5 +1,6 @@
 name: Bookbao
 # Builds the iPhone app, runs it in a simulator with made-up books and keeps the screenshots.
+# A commit message with [testflight] also sends it to TestFlight, once everything before that has passed.
 on:
   push:
     branches: ['claude/**']
@@ -10,7 +11,7 @@ permissions:
 jobs:
   build:
     runs-on: macos-26
-    timeout-minutes: 40
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - name: Build
@@ -38,6 +39,16 @@ jobs:
           cd bookbao
           DEV=$(xcrun simctl list devices booted -j | python3 -c "import json,sys; print([x['udid'] for v in json.load(sys.stdin)['devices'].values() for x in v][0])")
           xcodebuild -project Bookbao.xcodeproj -scheme Bookbao -destination "id=$DEV" -derivedDataPath build CODE_SIGN_IDENTITY=- test | tee test.log | grep -E "error:|Test Case|PRICE|TEST"
+      - name: Build the App Store version
+        run: BUILD=${{ github.run_number }} bash bookbao/tools/testflight.sh archive
+      - name: Send it to TestFlight
+        if: github.event_name == 'push' && contains(github.event.head_commit.message, '[testflight]')
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: bash bookbao/tools/testflight.sh upload
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -46,3 +57,4 @@ jobs:
             bookbao/shots
             bookbao/build.log
             bookbao/test.log
+            bookbao/archive.log

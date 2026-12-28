@@ -4,16 +4,19 @@ A friendly, ad-free book reader for iPhone. Reads EPUB, Word, text and PDF files
 
 ## Put it on your iPhone
 
-Needs a Mac with Xcode 26 or later. The paid Apple account is not needed.
+Needs a Mac with Xcode 26 or later, and the paid Apple Developer account because of Sign in with Apple.
 
 1. Open `bookbao/Bookbao.xcodeproj`.
 2. In Xcode, Settings, Accounts, add your Apple Account.
 3. Click the blue Bookbao icon in the left list, then Signing & Capabilities, and choose your name as the Team.
 4. Plug in the iPhone, choose it at the top of the window, and press Run (Cmd+R). The first time, the phone asks you to turn on Developer Mode and to trust yourself in Settings, General, VPN & Device Management.
 
-With a free Apple Account the app stops opening after 7 days. Press Run again to renew it. Your books stay, as long as you don't delete the app.
-
 To just look at it, choose any iPhone simulator at the top and press Run.
+
+## TestFlight
+
+A commit message with `[testflight]` makes GitHub test the app, then sign it and send it to TestFlight (`tools/testflight.sh`). It needs the app in
+App Store Connect and four GitHub secrets: `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8` (the text of the .p8 file, a Team key with Admin access) and `APPLE_TEAM_ID`.
 
 ## Getting books in
 
@@ -64,15 +67,16 @@ book by its file: add the same file and the place and notes are back.
 It stays hidden until these three are filled in at the bottom of `Config/Base.xcconfig`:
 
 1. At [console.firebase.google.com](https://console.firebase.google.com) create a project "Bookbao" (Analytics can stay off).
-2. **Build > Authentication > Get started > Google > Enable**.
+2. **Build > Authentication > Get started**, then turn on **Google** and **Apple** (Apple needs nothing filled in to sign in).
 3. **Build > Firestore Database > Create database**, location `asia-southeast1` (Singapore), production mode. In the
    **Rules** tab paste `firebase/firestore.rules` and publish. The rules are what keeps everyone's data apart.
-4. **Project settings > Add app > iOS**, bundle id `com.aircopkrub.bookbao.dev`. Download `GoogleService-Info.plist`; it has
-   `API_KEY`, `PROJECT_ID` and `CLIENT_ID` for `FIREBASE_KEY`, `FIREBASE_PROJECT` and `GOOGLE_CLIENT`. The final app id needs its own iOS app in the same project.
+4. **Project settings > Add app > iOS**, bundle id `com.aircopkrub.bookbao`. Download `GoogleService-Info.plist`; it has
+   `API_KEY`, `PROJECT_ID` and `CLIENT_ID` for `FIREBASE_KEY`, `FIREBASE_PROJECT` and `GOOGLE_CLIENT`.
 
-Before the App Store: Apple wants a private way to sign in next to Google (guideline 4.8), so add Sign in with Apple once the
-paid account is approved. Deleting the account inside the app is already there.
+Before the App Store: Apple also wants its side undone when someone deletes their account. For that, make a key with Sign in with Apple in
+the Apple Developer account and fill in its details with the Apple provider in Firebase. Until then the account and its data are
+erased, but Bookbao stays listed under the reader's Apple Account.
 
-How it works: `App/Account.swift` talks to Google and Firebase, `Web/account.js` decides when to save, `Web/merge.js` combines
+How it works: `App/Account.swift` talks to Apple, Google and Firebase, `Web/account.js` decides when to save, `Web/merge.js` combines
 two phones. Tests: `node tools/test_merge.mjs`, and with Firebase's test servers running `tools/test_rules.mjs`,
 `tools/test_two_phones.cjs`, `tools/test_writing.cjs` and `Tests/AccountTests.swift`.

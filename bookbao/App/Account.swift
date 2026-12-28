@@ -2,13 +2,13 @@ import AuthenticationServices
 import CryptoKit
 import UIKit
 
-/// The optional account. Signs in with Google and keeps small records (place, notes, finished books) in Firebase.
+/// The optional account. Signs in with Apple or Google and keeps small records (place, notes, finished books) in Firebase.
 /// Plain requests, no extra libraries. What is in a record, and how two phones are combined, is up to the page (Web/account.js).
-/// Hidden until FIREBASE_KEY, FIREBASE_PROJECT and GOOGLE_CLIENT are filled in (Config/Base.xcconfig).
+/// Hidden until FIREBASE_KEY and FIREBASE_PROJECT are filled in (Config/Base.xcconfig); Google also needs GOOGLE_CLIENT.
 @MainActor
 final class Account: NSObject {
     struct Problem: LocalizedError { let errorDescription: String?; init(_ text: String) { errorDescription = text } }
-    private struct Kept: Codable { var refresh, uid, email: String }
+    private struct Kept: Codable { var refresh, uid, email: String; var with: String? }
     private struct Answer { let status: Int; let json: Any
         subscript(_ key: String) -> Any? { (json as? [String: Any])?[key] }
         var why: String { (self["error"] as? [String: Any])?["message"] as? String ?? self["error"] as? String ?? "error \(status)" }
@@ -21,13 +21,15 @@ final class Account: NSObject {
     private var token = "", until = Date.distantPast
     private var refreshing: Task<String, Error>?
     private var page: ASWebAuthenticationSession?
+    private var appleAnswer: CheckedContinuation<ASAuthorizationAppleIDCredential?, Error>?
     private var auth = "https://identitytoolkit.googleapis.com/v1", tokens = "https://securetoken.googleapis.com/v1", files = "https://firestore.googleapis.com/v1"
-    private var fakeGoogle: String?
+    private var fakeReader: String?
 
-    var possible: Bool { !key.isEmpty && !project.isEmpty && !client.isEmpty }
+    var possible: Bool { !key.isEmpty && !project.isEmpty }
     var email: String { kept?.email ?? "" }
+    private var with: String { kept?.with ?? "google" }
 
-    /// `testServer`: Firebase's test servers on this computer, with a made-up Google account. Not in the App Store build.
+    /// `testServer`: Firebase's test servers on this computer, with a made-up reader. Not in the App Store build.
     init(testServer: String? = nil, reader: String? = nil) {
         let info = Bundle.main.infoDictionary ?? [:]
         var key = info["BaoFirebaseKey"] as? String ?? "", project = info["BaoFirebaseProject"] as? String ?? "", client = info["BaoGoogleClient"] as? String ?? ""
@@ -41,7 +43,7 @@ final class Account: NSObject {
             auth = "http://\(server):9099/identitytoolkit.googleapis.com/v1"
             tokens = "http://\(server):9099/securetoken.googleapis.com/v1"
             files = "http://\(server):8080/v1"
-            fakeGoogle = reader ?? test["BAO_TEST_READER"] ?? "reader@example.com"
+            fakeReader = reader ?? test["BAO_TEST_READER"] ?? "reader@example.com"
         }
         #endif
         (self.key, self.project, self.client) = (key, project, client)
@@ -55,8 +57,8 @@ final class Account: NSObject {
     func handle(_ a: [String: Any]) async throws -> Any {
         let book = a["key"] as? String ?? ""
         switch a["name"] as? String {
-        case "account": return ["possible": possible, "email": email]
-        case "signIn": return try await signIn() ? ["email": email] : [String: String]()
+        case "account": return ["possible": possible, "google": !client.isEmpty, "email": email, "with": with]
+        case "signIn": return try await signIn(with: a["with"] as? String ?? "google") ? ["email": email, "with": with] : [String: String]()
         case "signOut": forget(); return [String: String]()
         case "deleteAccount": return try await deleteAccount()
         case "cloudChanges": return ["docs": try await changes(since: a["since"] as? String ?? "")]
@@ -69,16 +71,25 @@ final class Account: NSObject {
 
     // MARK: signing in
 
-    private func signIn(sameAs uid: String? = nil) async throws -> Bool {
-        guard possible, let google = try await googleToken() else { return false }
+    private func signIn(with: String, sameAs uid: String? = nil) async throws -> Bool {
+        guard possible else { return false }
+        let proof: String
+        if with == "apple" {
+            guard let apple = try await appleProof() else { return false }
+            proof = apple
+        } else {
+            guard !client.isEmpty, let google = try await googleToken() else { return false }
+            proof = "id_token=\(Self.escape(google))&providerId=google.com"
+        }
         let a = try await ask("\(auth)/accounts:signInWithIdp?key=\(key)", [
-            "postBody": "id_token=\(Self.escape(google))&providerId=google.com", "requestUri": "http://localhost", "returnSecureToken": true,
+            "postBody": proof, "requestUri": "http://localhost", "returnSecureToken": true,
         ])
+        if a["needConfirmation"] as? Bool == true { throw Problem("other way") } // this email already signs in the other way
         guard a.status == 200, let id = a["localId"] as? String, let t = a["idToken"] as? String, let r = a["refreshToken"] as? String else { throw Problem(a.why) }
         if let uid, uid != id { throw Problem("other account") }
         token = t
         until = Date().addingTimeInterval((Double(a["expiresIn"] as? String ?? "") ?? 3600) - 120)
-        kept = Kept(refresh: r, uid: id, email: a["email"] as? String ?? "Google account")
+        kept = Kept(refresh: r, uid: id, email: a["email"] as? String ?? (with == "apple" ? "Your Apple Account" : "Google account"), with: with)
         Self.save(kept)
         UserDefaults.standard.set(true, forKey: "signedIn")
         return true
@@ -87,7 +98,7 @@ final class Account: NSObject {
     /// Google's own page in a sheet, so the app never sees a password. nil when the reader closes it.
     private func googleToken() async throws -> String? {
         #if DEBUG
-        if let fakeGoogle { return "{\"sub\":\"\(fakeGoogle)\",\"email\":\"\(fakeGoogle)\",\"email_verified\":true}" }
+        if let fakeReader { return Self.fake(fakeReader) }
         #endif
         let scheme = client.split(separator: ".").reversed().joined(separator: "."), back = scheme + ":/oauth2redirect"
         let secret = Self.random(), state = Self.random()
@@ -116,20 +127,54 @@ final class Account: NSObject {
         return id
     }
 
+    /// Apple's own sheet. It can hide the reader's email. Apple signs our one-time code into its answer, so an old answer can't be used again.
+    private func appleProof() async throws -> String? {
+        #if DEBUG
+        if let fakeReader { return "id_token=\(Self.escape(Self.fake(fakeReader)))&providerId=apple.com" }
+        #endif
+        let once = Self.random()
+        guard let c = try await askApple(once) else { return nil }
+        guard let data = c.identityToken, let id = String(data: data, encoding: .utf8) else { throw Problem("Apple did not answer as expected") }
+        appleCode = c.authorizationCode.flatMap { String(data: $0, encoding: .utf8) }
+        return "id_token=\(Self.escape(id))&providerId=apple.com&nonce=\(Self.escape(once))"
+    }
+    private var appleCode: String?
+
+    private func askApple(_ once: String) async throws -> ASAuthorizationAppleIDCredential? {
+        guard appleAnswer == nil else { return nil }
+        let r = ASAuthorizationAppleIDProvider().createRequest()
+        r.requestedScopes = [.email]
+        r.nonce = SHA256.hash(data: Data(once.utf8)).map { String(format: "%02x", $0) }.joined()
+        let sheet = ASAuthorizationController(authorizationRequests: [r])
+        sheet.delegate = self
+        sheet.presentationContextProvider = self
+        return try await withCheckedThrowingContinuation { appleAnswer = $0; sheet.performRequests() }
+    }
+
+    #if DEBUG
+    private static func fake(_ who: String) -> String { "{\"sub\":\"\(who)\",\"email\":\"\(who)\",\"email_verified\":true}" }
+    #endif
+
     private func forget() {
         kept = nil; token = ""; until = .distantPast; refreshing = nil
         Self.save(nil)
         UserDefaults.standard.set(false, forKey: "signedIn")
     }
 
-    /// Erases the records first, then the account. Asks Google once more, so nobody else holding the phone can do it.
+    /// Erases the records first, then the account. Asks Apple or Google once more, so nobody else holding the phone can do it.
     private func deleteAccount() async throws -> [String: Any] {
         guard let uid = kept?.uid else { throw Problem("not signed in") }
-        guard try await signIn(sameAs: uid) else { return ["cancelled": true] }
+        guard try await signIn(with: with, sameAs: uid) else { return ["cancelled": true] }
         while true {
             let some = try await changes(since: "", limit: 100)
             for d in some { try await drop(d["key"] ?? "") }
             if some.isEmpty { break }
+        }
+        // Apple wants its side of the link undone too. The reader's data is gone either way, so a refusal here doesn't stop the rest.
+        if with == "apple", let code = appleCode {
+            let r = try await ask("\(auth.replacingOccurrences(of: "/v1", with: "/v2"))/accounts:revokeToken?key=\(key)", ["providerId": "apple.com", "tokenType": "CODE", "token": code, "idToken": try await fresh()])
+            if r.status != 200 { print("Apple link not undone:", r.why) }
+            appleCode = nil
         }
         let a = try await ask("\(auth)/accounts:delete?key=\(key)", ["idToken": try await fresh()])
         guard a.status == 200 else { throw Problem(a.why) }
@@ -279,7 +324,20 @@ final class Account: NSObject {
 }
 
 extension Account: ASWebAuthenticationPresentationContextProviding {
-    func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
+    func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor { window }
+    private var window: ASPresentationAnchor {
         UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first ?? ASPresentationAnchor()
+    }
+}
+
+extension Account: ASAuthorizationControllerDelegate, ASAuthorizationControllerPresentationContextProviding {
+    func presentationAnchor(for controller: ASAuthorizationController) -> ASPresentationAnchor { window }
+    func authorizationController(controller: ASAuthorizationController, didCompleteWithAuthorization authorization: ASAuthorization) {
+        appleAnswer?.resume(returning: authorization.credential as? ASAuthorizationAppleIDCredential)
+        appleAnswer = nil
+    }
+    func authorizationController(controller: ASAuthorizationController, didCompleteWithError error: Error) {
+        if (error as? ASAuthorizationError)?.code == .canceled { appleAnswer?.resume(returning: nil) } else { appleAnswer?.resume(throwing: error) }
+        appleAnswer = nil
     }
 }
