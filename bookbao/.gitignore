@@ -3,3 +3,4 @@ shots/
 build.log
 xcuserdata/
 test.log
+*-debug.log

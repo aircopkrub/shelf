@@ -9,6 +9,7 @@ final class Stats {
         "App.opened", "Book.added", "Book.addFailed", "Book.opened", "Book.closed", "Book.finished", "Book.deleted",
         "Read.listen", "Read.pdfAsText", "Read.highlight", "Read.comment", "Quote.opened", "Quote.shared", "Cover.changed", "Write.started", "Write.exported",
         "Pay.freeUsed", "Pay.shown", "Pay.tapped", "Pay.result",
+        "Account.shown", "Account.signedIn", "Account.signedOut", "Account.deleted",
     ]
     static let keys: Set<String> = ["kind", "language", "chapters", "books", "minutes", "result", "from", "size", "style"]
 

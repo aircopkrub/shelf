@@ -12,6 +12,7 @@ final class Reader: NSObject, ObservableObject {
     let speaker = Speaker()
     let shop = Shop()
     let stats = Stats()
+    let account = Account()
     private(set) var web: WKWebView!
     private var pages: PageFiles!
     private var ready = false
@@ -41,6 +42,7 @@ final class Reader: NSObject, ObservableObject {
         web.addGestureRecognizer(edge)
         speaker.send = { [weak self] in self?.send($0) }
         shop.send = { [weak self] in self?.send($0) }
+        account.send = { [weak self] in self?.send($0) }
         load()
     }
 
@@ -137,6 +139,15 @@ final class Reader: NSObject, ObservableObject {
         }
     }
 
+    /// A few more seconds after the app is put away, so the page can save the place to the account.
+    func lastSave() {
+        guard !account.email.isEmpty else { return }
+        var hold = UIBackgroundTaskIdentifier.invalid
+        let end = { UIApplication.shared.endBackgroundTask(hold); hold = .invalid }
+        hold = UIApplication.shared.beginBackgroundTask { end() }
+        Task { try? await Task.sleep(for: .seconds(10)); if hold != .invalid { end() } }
+    }
+
     private func feel(_ kind: String) {
         switch kind {
         case "success": UINotificationFeedbackGenerator().notificationOccurred(.success)
@@ -154,6 +165,7 @@ final class Reader: NSObject, ObservableObject {
         case "allMeta": return store.allMeta()
         case "getMeta": return store.meta(id)
         case "putMeta": try store.putMeta(id, json: a["json"] as? String ?? "")
+        case "addMeta": try store.putMeta(id, json: a["json"] as? String ?? "", creating: true)
         case "addBook": try store.add(id, token: token, json: a["json"] as? String ?? "", cover: Data(base64Encoded: a["cover"] as? String ?? ""))
         case "newBook": try store.create(id, json: a["json"] as? String ?? "", text: a["text"] as? String ?? "")
         case "saveBook": try store.save(id, text: a["text"] as? String ?? "")
@@ -218,6 +230,24 @@ private final class WeakHandler: NSObject, WKScriptMessageHandlerWithReply {
             }
             return
         }
+        let name = body["name"] as? String ?? ""
+        if name == "sum" {
+            guard let url = reader.store.url(.books, body["id"] as? String ?? "") else { return replyHandler(nil, "No such book") }
+            Task.detached(priority: .utility) {
+                let sum = try? Account.fingerprint(url)
+                await MainActor.run { replyHandler(sum ?? NSNull(), nil) }
+            }
+            return
+        }
+        if ["account", "signIn", "signOut", "deleteAccount"].contains(name) || name.hasPrefix("cloud") {
+            Task { @MainActor in
+                do {
+                    let answer = try await reader.account.handle(body)
+                    replyHandler(String(decoding: try JSONSerialization.data(withJSONObject: answer, options: .fragmentsAllowed), as: UTF8.self), nil)
+                } catch { replyHandler(nil, error.localizedDescription) }
+            }
+            return
+        }
         do { replyHandler(try reader.handle(body), nil) } catch { replyHandler(nil, error.localizedDescription) }
     }
 }
@@ -227,7 +257,7 @@ extension Reader: UIDocumentPickerDelegate {
 }
 
 extension Reader: WKNavigationDelegate, WKUIDelegate {
-    // Links in a book open in Safari, after a tap. The app itself never goes online.
+    // Links in a book open in Safari, after a tap. The page itself never goes online.
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping @MainActor (WKNavigationActionPolicy) -> Void) {
         guard let url = action.request.url, url.scheme != "bao", url.scheme != "about", url.scheme != "blob" else { return decisionHandler(.allow) }
         if action.navigationType == .linkActivated, ["http", "https", "mailto"].contains(url.scheme ?? "") { UIApplication.shared.open(url) }

@@ -1,7 +1,12 @@
 // The app's id. ".dev" keeps the final id free for the paid Apple account.
 BAO_ID = com.aircopkrub.bookbao.dev
-MARKETING_VERSION = 0.3
+MARKETING_VERSION = 0.4
 CURRENT_PROJECT_VERSION = 1
 // Anonymous counts through telemetrydeck.com. Copy both from its dashboard; while they are empty nothing is counted or sent.
 STATS_APP =
 STATS_NAMESPACE =
+// The optional account. All three are in the GoogleService-Info.plist that Firebase gives you: API_KEY, PROJECT_ID, CLIENT_ID.
+// They are not secret (firebase/firestore.rules is what keeps everyone's data apart). While empty, signing in is hidden.
+FIREBASE_KEY =
+FIREBASE_PROJECT =
+GOOGLE_CLIENT =

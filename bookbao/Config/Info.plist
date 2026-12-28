@@ -2,6 +2,12 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>BaoFirebaseKey</key>
+	<string>$(FIREBASE_KEY)</string>
+	<key>BaoFirebaseProject</key>
+	<string>$(FIREBASE_PROJECT)</string>
+	<key>BaoGoogleClient</key>
+	<string>$(GOOGLE_CLIENT)</string>
 	<key>BaoStatsApp</key>
 	<string>$(STATS_APP)</string>
 	<key>BaoStatsNamespace</key>
@@ -28,6 +34,11 @@
 	<false/>
 	<key>LSSupportsOpeningDocumentsInPlace</key>
 	<true/>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
 	<key>NSCameraUsageDescription</key>
 	<string>Take a photo to use as a book cover.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>

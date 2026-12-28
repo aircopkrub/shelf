@@ -182,6 +182,7 @@ function create(range, props) {
   return n;
 }
 function update(n) {
+  n.edited = Date.now();
   unwrap(n.id);
   const r = rangeOf(n); if (r) wrap(n, r);
   C.save(); updateCount();
@@ -189,6 +190,7 @@ function update(n) {
 function remove(id) {
   const m = C.cur().meta;
   m.notes = (m.notes || []).filter(n => n.id !== id);
+  (m.cut ||= {})[id] = Date.now(); // so it also goes away on the reader's other phones
   unwrap(id); C.save(); updateCount();
 }
 const byId = id => (C.cur().meta.notes || []).find(n => n.id === id);

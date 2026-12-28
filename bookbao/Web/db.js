@@ -56,7 +56,8 @@ const web = {
   getText: async id => tx('files', 'readonly', s => s.get(`${id}-text`)),
   putText: (id, json) => tx('files', 'readwrite', s => s.put(json, `${id}-text`)),
   // a finished book leaves its cover and its place in the count behind
-  async retire(m) { await tx('files', 'readwrite', s => s.delete(m.id)); await tx('files', 'readwrite', s => s.delete(`${m.id}-text`)); await web.putMeta({ ...m, gone: true, notes: [] }); },
+  async retire(m, as = { gone: true, notes: [] }) { await tx('files', 'readwrite', s => s.delete(m.id)); await tx('files', 'readwrite', s => s.delete(`${m.id}-text`)); await web.putMeta({ ...m, ...as }); },
+  addMeta: m => web.putMeta(m), // a book known from the account, without its file
   async remove(id) {
     const d = await open();
     return new Promise((resolve, reject) => {
@@ -86,7 +87,8 @@ const app = {
   // the words of a PDF, worked out once
   getText: async id => { const r = await fetch(`_book/${id}-text`); return r.ok ? r.text() : null; },
   putText: (id, json) => native('putText', { id, text: json }),
-  async retire(m) { await app.putMeta({ ...m, gone: true, notes: [] }); await native('retireBook', { id: m.id }); },
+  async retire(m, as = { gone: true, notes: [] }) { await app.putMeta({ ...m, ...as }); await native('retireBook', { id: m.id }); },
+  addMeta: m => native('addMeta', { id: m.id, json: JSON.stringify(m) }),
   // a cover the reader chose sits beside the book's own, so the original can come back
   async setCover(m, blob) {
     await native('setCover', { id: m.id, data: blob ? await toBase64(blob) : '' });

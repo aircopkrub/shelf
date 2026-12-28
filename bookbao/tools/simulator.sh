@@ -54,6 +54,20 @@ shot 22-finished 14 "$H await w(1000);for(const t of ['Lighthouse','雨の町'])
 FREE=1 shot 23-limit 13 "$H await w(1500);const n=document.querySelectorAll('.card').length,l=\$('#btn-unlock').textContent;\$('#btn-add').click();await w(5000);return l+' '+\$('.up-line')?.textContent+' / '+\$('#upgrade [data-u=buy]')?.textContent+' / '+\$('.up-once')?.textContent"
 find "$(dirname "$DOCS")/tmp/share" -type f -exec cp {} shots/ \; 2>/dev/null || true
 
+# the account, on Firebase's test servers: read a little, then a "new phone" (deleted and installed again) with the same book
+if [ -e /tmp/bookbao-test-servers ]; then
+  export SIMCTL_CHILD_BAO_TEST_SERVER=127.0.0.1 SIMCTL_CHILD_BAO_TEST_READER=pin@example.com
+  shot 24-sign-in 9 "$H await w(1200);\$('#btn-account').click();await w(700);return 'button hidden '+\$('#btn-account').hidden+' '+\$('#account h2').textContent"
+  shot 25-signed-in 16 "$H await w(1000);\$('#btn-account').click();await w(300);\$('[data-u=in]').click();await w(4500);\$('#toast').hidden=true;return \$('.a-who')?.textContent+' '+\$('.a-state')?.textContent"
+  xcrun simctl uninstall "$DEV" $ID; xcrun simctl install "$DEV" "$APP"
+  shot 26-new-phone 15 "$H await w(1000);const cards=document.querySelectorAll('.card').length;\$('#btn-account').click();await w(300);const out=!!\$('[data-u=in]');\$('[data-u=in]')?.click();await w(4500);\$('#toast').hidden=true;return 'cards '+cards+' signed out '+out+' waiting '+document.querySelectorAll('.a-book').length+' '+\$('#btn-done').textContent"
+  cp /tmp/books/*.epub "$(xcrun simctl get_app_container "$DEV" $ID data)/Documents/" 2>/dev/null || true
+  shot 27-welcome-back 12 "$H await w(4500);const m=JSON.parse(await webkit.messageHandlers.bao.postMessage({name:'allMeta'})).filter(m=>!m.away&&!m.gone);return 'signed in '+\$('#btn-account').classList.contains('on')+' '+\$('#toast').textContent+' | '+m.map(m=>m.title+' '+Math.round(m.progress*100)+'% notes '+(m.notes||[]).length).join(', ')"
+  xcrun simctl uninstall "$DEV" $ID; xcrun simctl install "$DEV" "$APP"
+  unset SIMCTL_CHILD_BAO_TEST_SERVER SIMCTL_CHILD_BAO_TEST_READER
+  cp /tmp/books/light.epub "$(xcrun simctl get_app_container "$DEV" $ID data)/Documents/" 2>/dev/null; shot 28-no-account 9 "$H await w(3000);return 'account button hidden: '+\$('#btn-account').hidden+' books '+document.querySelectorAll('.card').length"
+fi
+
 # does it always start? Open it again and again, the way people do
 bad=0
 for i in $(seq 1 40); do

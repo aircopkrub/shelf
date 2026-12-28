@@ -15,6 +15,7 @@ struct BookbaoApp: App {
         }
         .onChange(of: phase) { _, now in
             if now == .active { reader.importFromFolder(); reader.stats.track("App.opened") }
+            if now == .background { reader.lastSave() }
             if now != .inactive { Task { await reader.stats.flush() } }
         }
     }

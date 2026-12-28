@@ -53,3 +53,25 @@ Tap **Write**. Add chapters, change the cover, then Export: Word, EPUB, PDF (A5)
 The screens also run in a normal browser for quick checks: `python3 -m http.server` inside `Web`.
 
 Each push to a `claude/` branch builds the app on GitHub and keeps simulator pictures with the run.
+
+## The optional account
+
+Signing in is only for people who want it. It saves the place in every book, highlights and notes, and the finished books,
+so a new phone can carry on. The book files, covers and the reader's own writing stay on the phone. A new phone recognises a
+book by its file: add the same file and the place and notes are back.
+
+It stays hidden until these three are filled in at the bottom of `Config/Base.xcconfig`:
+
+1. At [console.firebase.google.com](https://console.firebase.google.com) create a project "Bookbao" (Analytics can stay off).
+2. **Build > Authentication > Get started > Google > Enable**.
+3. **Build > Firestore Database > Create database**, location `asia-southeast1` (Singapore), production mode. In the
+   **Rules** tab paste `firebase/firestore.rules` and publish. The rules are what keeps everyone's data apart.
+4. **Project settings > Add app > iOS**, bundle id `com.aircopkrub.bookbao.dev`. Download `GoogleService-Info.plist`; it has
+   `API_KEY`, `PROJECT_ID` and `CLIENT_ID` for `FIREBASE_KEY`, `FIREBASE_PROJECT` and `GOOGLE_CLIENT`. The final app id needs its own iOS app in the same project.
+
+Before the App Store: Apple wants a private way to sign in next to Google (guideline 4.8), so add Sign in with Apple once the
+paid account is approved. Deleting the account inside the app is already there.
+
+How it works: `App/Account.swift` talks to Google and Firebase, `Web/account.js` decides when to save, `Web/merge.js` combines
+two phones. Tests: `node tools/test_merge.mjs`, and with Firebase's test servers running `tools/test_rules.mjs`,
+`tools/test_two_phones.cjs` and `Tests/AccountTests.swift`.

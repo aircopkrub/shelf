@@ -19,6 +19,16 @@ jobs:
           cd bookbao
           xcodebuild -project Bookbao.xcodeproj -scheme Bookbao -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath build CODE_SIGNING_ALLOWED=NO build | tee build.log | grep -E 'error:|warning:|BUILD'
+      - name: Start Firebase's test servers
+        run: |
+          export JAVA_HOME=${JAVA_HOME_21_arm64:-$JAVA_HOME}
+          mkdir -p /tmp/fb && npm install --prefix /tmp/fb --no-audit --no-fund firebase-tools@14 | tail -1
+          cd bookbao/firebase
+          nohup /tmp/fb/node_modules/.bin/firebase emulators:start --project demo-bookbao --only auth,firestore > /tmp/emulators.log 2>&1 &
+          for i in $(seq 1 60); do grep -q 'All emulators ready' /tmp/emulators.log && break; sleep 2; done
+          grep 'All emulators ready' /tmp/emulators.log || { cat /tmp/emulators.log; exit 1; }
+          touch /tmp/bookbao-test-servers
+          cd .. && node tools/test_merge.mjs && node tools/test_rules.mjs
       - name: Run and take pictures
         run: bash bookbao/tools/simulator.sh
       - name: Buy the unlock in Apple's pretend shop
