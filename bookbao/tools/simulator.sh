@@ -13,11 +13,12 @@ xcrun simctl boot "$DEV"; xcrun simctl bootstatus "$DEV" -b >/dev/null
 xcrun simctl status_bar "$DEV" override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4
 xcrun simctl install "$DEV" "$APP"
 python3 tools/samples.py /tmp/books
-shot() { # name, seconds to wait, script
+shot() { # name, usual seconds, script
   xcrun simctl terminate "$DEV" $ID 2>/dev/null || true
   if [ -z "$FREE" ]; then export SIMCTL_CHILD_BAO_PLUS=1; else unset SIMCTL_CHILD_BAO_PLUS; fi # the other checks use more than 5 books
   SIMCTL_CHILD_BAO_JS="$3" xcrun simctl launch --console-pty "$DEV" $ID > "shots/$1.log" 2>&1 &
-  sleep "$2"
+  local n=0; while [ $n -lt $(($2 * 3)) ] && ! grep -q BAO_JS "shots/$1.log"; do sleep 1; n=$((n + 1)); done # the Macs at GitHub differ in speed
+  sleep 1
   xcrun simctl io "$DEV" screenshot "shots/$1.png" >/dev/null 2>&1
   xcrun simctl spawn "$DEV" launchctl list 2>/dev/null | grep -q "$ID" || echo "$1: the app is not running"
   grep BAO_JS "shots/$1.log" || echo "$1: no result from the page"
@@ -26,7 +27,7 @@ H='const $=s=>document.querySelector(s),w=ms=>new Promise(r=>setTimeout(r,ms));c
 shot 1-empty 14 "$H await w(1500);return 'empty '+document.querySelectorAll('.card').length+' secure '+isSecureContext"
 DOCS=$(xcrun simctl get_app_container "$DEV" $ID data)/Documents
 cp /tmp/books/* "$DOCS/"
-shot 2-imported 10 "$H await w(4000);return 'books '+document.querySelectorAll('.card').length+' search all '+(await(await fetch('index.html')).status)"
+shot 2-imported 10 "$H for(let i=0;i<60&&document.querySelectorAll('.card').length<8;i++)await w(300);return 'books '+document.querySelectorAll('.card').length+' search all '+(await(await fetch('index.html')).status)"
 ls "$DOCS" | sed 's/^/left in folder: /'
 shot 3-chapter-end 17 "$H await w(1500);card('Lighthouse');await w(1500);for(let i=0;i<4;i++){const s=\$('#r-scroll');s.scrollTop=s.scrollHeight;await w(i<3?900:4500);if(i<3){\$('.pg-next').click();await w(900)}}return \$('#toast').textContent"
 shot 4-reading 9 "$H await w(1000);card('ร้านซาลาเปา');await w(1500);\$('#r-content p').click();await w(300);return \$('#r-title').textContent+' font '+getComputedStyle(document.body).fontFamily+' loaded '+document.fonts.check('16px Mitr')"
