@@ -1,0 +1,60 @@
+name: Baomark
+# Builds the iPhone app, runs it in a simulator with made-up books and keeps the screenshots.
+# A commit message with [testflight] also sends it to TestFlight, once everything before that has passed.
+on:
+  push:
+    branches: ['claude/**']
+    paths: ['baomark/**', '.github/workflows/baomark.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: |
+          set -o pipefail
+          cd baomark
+          xcodebuild -project Baomark.xcodeproj -scheme Baomark -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build CODE_SIGN_IDENTITY=- build | tee build.log | grep -E 'error:|warning:|BUILD'
+      - name: Start Firebase's test servers
+        run: |
+          export JAVA_HOME=${JAVA_HOME_21_arm64:-$JAVA_HOME}
+          mkdir -p /tmp/fb && npm install --prefix /tmp/fb --no-audit --no-fund firebase-tools@14 | tail -1
+          cd baomark/firebase
+          nohup /tmp/fb/node_modules/.bin/firebase emulators:start --project demo-baomark --only auth,firestore > /tmp/emulators.log 2>&1 &
+          for i in $(seq 1 60); do grep -q 'All emulators ready' /tmp/emulators.log && break; sleep 2; done
+          grep 'All emulators ready' /tmp/emulators.log || { cat /tmp/emulators.log; exit 1; }
+          touch /tmp/baomark-test-servers
+          cd .. && node tools/test_merge.mjs && node tools/test_rules.mjs
+      - name: Run and take pictures
+        run: bash baomark/tools/simulator.sh
+      - name: Buy the unlock in Apple's pretend shop
+        if: always()
+        run: |
+          set -o pipefail
+          cd baomark
+          DEV=$(xcrun simctl list devices booted -j | python3 -c "import json,sys; print([x['udid'] for v in json.load(sys.stdin)['devices'].values() for x in v][0])")
+          xcodebuild -project Baomark.xcodeproj -scheme Baomark -destination "id=$DEV" -derivedDataPath build CODE_SIGN_IDENTITY=- test | tee test.log | grep -E "error:|Test Case|PRICE|TEST"
+      - name: Build the App Store version
+        run: BUILD=${{ github.run_number }} bash baomark/tools/testflight.sh archive
+      - name: Send it to TestFlight
+        if: github.event_name == 'push' && contains(github.event.head_commit.message, '[testflight]')
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: bash baomark/tools/testflight.sh upload
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: baomark
+          path: |
+            baomark/shots
+            baomark/build.log
+            baomark/test.log
+            baomark/archive.log

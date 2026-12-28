@@ -1,0 +1,47 @@
+// !$*UTF8*$!
+{ archiveVersion = 1; classes = {}; objectVersion = 77; objects = {
+471A5FFBA9D9D98870840E6D = {isa = PBXBuildFile; fileRef = 2567A5EC9705EB7AC2C98403; };
+593616DE15330C0FB2D55E55 = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Base.xcconfig; sourceTree = "<group>"; };
+707A1B8AA6F495C9BF6658C2 = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+2567A5EC9705EB7AC2C98403 = {isa = PBXFileReference; lastKnownFileType = folder; path = Web; sourceTree = "<group>"; };
+D6E4A9B6646C62FC48BAA6DD = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Baomark.app; sourceTree = BUILT_PRODUCTS_DIR; };
+8CD892B7B97EF9489AE4479D = {isa = PBXFileReference; lastKnownFileType = text; path = Baomark.storekit; sourceTree = "<group>"; };
+7F06A2069D2D6DDF7FCF1486 = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = BaomarkTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+B61A6D542F9036550BA9C401 = {isa = PBXFileSystemSynchronizedRootGroup; path = Tests; sourceTree = "<group>"; };
+D2A57DC1D883FD21FB995169 = {isa = PBXFileSystemSynchronizedRootGroup; path = App; sourceTree = "<group>"; };
+011134986548F3458AA3E7E2 = {isa = PBXGroup; children = (593616DE15330C0FB2D55E55, 707A1B8AA6F495C9BF6658C2, 8CD892B7B97EF9489AE4479D); path = Config; sourceTree = "<group>"; };
+F82C06BF29B68F0EB5A72E1D = {isa = PBXGroup; children = (D6E4A9B6646C62FC48BAA6DD, 7F06A2069D2D6DDF7FCF1486); name = Products; sourceTree = "<group>"; };
+FAD58DE7366495DB4650CFEF = {isa = PBXGroup; children = (D2A57DC1D883FD21FB995169, 2567A5EC9705EB7AC2C98403, B61A6D542F9036550BA9C401, 011134986548F3458AA3E7E2, F82C06BF29B68F0EB5A72E1D); sourceTree = "<group>"; };
+25D902C24283AB8CFBAC54DF = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+8F51EF3B9040A527832BEBBA = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+9B207167E5381C47682C6B4F = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (471A5FFBA9D9D98870840E6D); runOnlyForDeploymentPostprocessing = 0; };
+058DE92451763E137316DF3A = {isa = PBXNativeTarget; buildConfigurationList = 313A21D5BADC6F5632238EBF; buildPhases = (25D902C24283AB8CFBAC54DF, 8F51EF3B9040A527832BEBBA, 9B207167E5381C47682C6B4F); buildRules = (); dependencies = (); fileSystemSynchronizedGroups = (D2A57DC1D883FD21FB995169); name = Baomark; productName = Baomark; productReference = D6E4A9B6646C62FC48BAA6DD; productType = "com.apple.product-type.application"; };
+343F66B66EB351D6B68EA99F = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+AF4A335ED97C70FE408EEFB3 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+1798C7D9BD5A5D637EAD4715 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+431387EB7262E1CFC79B125E = {isa = PBXContainerItemProxy; containerPortal = 4DC844ABCCFC0D132D087C1C; proxyType = 1; remoteGlobalIDString = 058DE92451763E137316DF3A; remoteInfo = Baomark; };
+2254342BECCEAFBD04538E0A = {isa = PBXTargetDependency; target = 058DE92451763E137316DF3A; targetProxy = 431387EB7262E1CFC79B125E; };
+4EEC5427A6D15D05DEAF01D6 = {isa = PBXNativeTarget; buildConfigurationList = 54A2BF8C09ACE67D3513AAA1; buildPhases = (343F66B66EB351D6B68EA99F, AF4A335ED97C70FE408EEFB3, 1798C7D9BD5A5D637EAD4715); buildRules = (); dependencies = (2254342BECCEAFBD04538E0A); fileSystemSynchronizedGroups = (B61A6D542F9036550BA9C401); name = BaomarkTests; productName = BaomarkTests; productReference = 7F06A2069D2D6DDF7FCF1486; productType = "com.apple.product-type.bundle.unit-test"; };
+4DC844ABCCFC0D132D087C1C = {isa = PBXProject; attributes = {BuildIndependentTargetsInParallel = YES; LastUpgradeCheck = 2620; }; buildConfigurationList = 288404204E3D452229308317; developmentRegion = en; hasScannedForEncodings = 0; knownRegions = (en, Base); mainGroup = FAD58DE7366495DB4650CFEF; preferredProjectObjectVersion = 77; productRefGroup = F82C06BF29B68F0EB5A72E1D; projectDirPath = ""; projectRoot = ""; targets = (058DE92451763E137316DF3A, 4EEC5427A6D15D05DEAF01D6); };
+ADE55478E476FD0F7975790C /* Debug */ = {isa = XCBuildConfiguration; baseConfigurationReference = 593616DE15330C0FB2D55E55; buildSettings = {ALWAYS_SEARCH_USER_PATHS = NO; CLANG_ENABLE_MODULES = YES; CLANG_ENABLE_OBJC_ARC = YES; ENABLE_USER_SCRIPT_SANDBOXING = YES;
+IPHONEOS_DEPLOYMENT_TARGET = 17.0; SDKROOT = iphoneos; SWIFT_VERSION = 5.0;DEBUG_INFORMATION_FORMAT = dwarf; ENABLE_TESTABILITY = YES; ONLY_ACTIVE_ARCH = YES; SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)"; SWIFT_OPTIMIZATION_LEVEL = "-Onone"; GCC_OPTIMIZATION_LEVEL = 0;}; name = Debug; };
+1744106E563537AF5A54C889 /* Release */ = {isa = XCBuildConfiguration; baseConfigurationReference = 593616DE15330C0FB2D55E55; buildSettings = {ALWAYS_SEARCH_USER_PATHS = NO; CLANG_ENABLE_MODULES = YES; CLANG_ENABLE_OBJC_ARC = YES; ENABLE_USER_SCRIPT_SANDBOXING = YES;
+IPHONEOS_DEPLOYMENT_TARGET = 17.0; SDKROOT = iphoneos; SWIFT_VERSION = 5.0;DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym"; SWIFT_COMPILATION_MODE = wholemodule; VALIDATE_PRODUCT = YES;}; name = Release; };
+9C2ADD96D30917852DFBDBC0 /* Debug */ = {isa = XCBuildConfiguration;  buildSettings = {ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon; CODE_SIGN_STYLE = Automatic; GENERATE_INFOPLIST_FILE = YES; INFOPLIST_FILE = Config/Info.plist; CODE_SIGN_ENTITLEMENTS = Config/Baomark.entitlements;
+INFOPLIST_KEY_CFBundleDisplayName = Baomark; INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.books";
+INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES; INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks"; PRODUCT_BUNDLE_IDENTIFIER = "$(BAO_ID)"; PRODUCT_NAME = "$(TARGET_NAME)"; TARGETED_DEVICE_FAMILY = "1,2";}; name = Debug; };
+24B9D8BEFBAA6D06E75260CD /* Release */ = {isa = XCBuildConfiguration;  buildSettings = {ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon; CODE_SIGN_STYLE = Automatic; GENERATE_INFOPLIST_FILE = YES; INFOPLIST_FILE = Config/Info.plist; CODE_SIGN_ENTITLEMENTS = Config/Baomark.entitlements;
+INFOPLIST_KEY_CFBundleDisplayName = Baomark; INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.books";
+INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES; INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks"; PRODUCT_BUNDLE_IDENTIFIER = "$(BAO_ID)"; PRODUCT_NAME = "$(TARGET_NAME)"; TARGETED_DEVICE_FAMILY = "1,2";}; name = Release; };
+0C5F35307BFD7493BDC56854 /* Debug */ = {isa = XCBuildConfiguration;  buildSettings = {CODE_SIGN_STYLE = Automatic; GENERATE_INFOPLIST_FILE = YES; PRODUCT_BUNDLE_IDENTIFIER = "$(BAO_ID).tests"; PRODUCT_NAME = "$(TARGET_NAME)"; TARGETED_DEVICE_FAMILY = "1,2";
+BUNDLE_LOADER = "$(TEST_HOST)"; TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Baomark.app/Baomark";}; name = Debug; };
+7F11883C5296EBD646081153 /* Release */ = {isa = XCBuildConfiguration;  buildSettings = {CODE_SIGN_STYLE = Automatic; GENERATE_INFOPLIST_FILE = YES; PRODUCT_BUNDLE_IDENTIFIER = "$(BAO_ID).tests"; PRODUCT_NAME = "$(TARGET_NAME)"; TARGETED_DEVICE_FAMILY = "1,2";
+BUNDLE_LOADER = "$(TEST_HOST)"; TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Baomark.app/Baomark";}; name = Release; };
+288404204E3D452229308317 = {isa = XCConfigurationList; buildConfigurations = (ADE55478E476FD0F7975790C, 1744106E563537AF5A54C889); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+313A21D5BADC6F5632238EBF = {isa = XCConfigurationList; buildConfigurations = (9C2ADD96D30917852DFBDBC0, 24B9D8BEFBAA6D06E75260CD); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+54A2BF8C09ACE67D3513AAA1 = {isa = XCConfigurationList; buildConfigurations = (0C5F35307BFD7493BDC56854, 7F11883C5296EBD646081153); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+}; rootObject = 4DC844ABCCFC0D132D087C1C; }

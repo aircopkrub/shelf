@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!-- Everything is local: no request may leave this origin. This is what guarantees no ads / no tracking. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; font-src 'self' blob: data:; connect-src 'self' blob: data:; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="theme-color" content="#bfe3ff">
+<title>Baomark</title>
+<meta name="format-detection" content="telephone=no">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body data-theme="light">
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
+<symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+<symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+<symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+<symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></symbol>
+<symbol id="i-more" viewBox="0 0 24 24"><path d="M5.5 12h.01M12 12h.01M18.5 12h.01" stroke-width="3.4"/></symbol>
+<symbol id="i-listen" viewBox="0 0 24 24"><path d="M4 14v-2a8 8 0 0 1 16 0v2"/><rect x="3" y="13.5" width="4.5" height="7" rx="2"/><rect x="16.5" y="13.5" width="4.5" height="7" rx="2"/></symbol>
+<symbol id="i-notes" viewBox="0 0 24 24"><path d="M14.5 4.500l5 5L9 20l-5.5.500L4 15z"/><path d="M12 7l5 5"/></symbol>
+<symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"/></symbol>
+<symbol id="i-text" viewBox="0 0 24 24"><path d="M2.5 18.500L8 5.500l5.5 13M4.5 14h7"/><circle cx="18" cy="15" r="3.5"/><path d="M21.5 11.500v7"/></symbol>
+<symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.500v13l10.5-6.500z" fill="currentColor"/></symbol>
+<symbol id="i-pause" viewBox="0 0 24 24"><path d="M8.5 6v12M15.5 6v12" stroke-width="3.6"/></symbol>
+<symbol id="i-prev" viewBox="0 0 24 24"><path d="M18 6v12l-9-6z" fill="currentColor"/><path d="M6 6v12"/></symbol>
+<symbol id="i-next" viewBox="0 0 24 24"><path d="M6 6v12l9-6z" fill="currentColor"/><path d="M18 6v12"/></symbol>
+<symbol id="i-share" viewBox="0 0 24 24"><path d="M12 15V3.500M8 7l4-3.500L16 7M6 11H5v9.500h14V11h-1"/></symbol>
+<symbol id="i-undo" viewBox="0 0 24 24"><path d="M8 5L3.500 9.500L8 14M4 9.500h10a5.500 5.500 0 0 1 0 11h-3"/></symbol>
+<symbol id="i-up" viewBox="0 0 24 24"><path d="M12 15.500V4M7.500 8.500L12 4l4.500 4.500M4.500 15v4.500h15V15"/></symbol>
+<symbol id="i-me" viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="4"/><path d="M4.500 20c1-4 4-6 7.500-6s6.500 2 7.500 6"/></symbol>
+<symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.500l4.5 4.500L19 7.5"/></symbol>
+</defs></svg>
+<!-- ================= LIBRARY ================= -->
+<section id="library" class="view">
+  <header class="hero">
+    <div class="lib-head">
+      <h1>Baomark</h1>
+      <button id="btn-done" class="done-count" type="button" hidden><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg><span></span></button>
+      <button id="btn-search" class="round" type="button" aria-label="Search"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg></button>
+      <button id="btn-account" class="round" type="button" hidden><svg class="ic" aria-hidden="true"><use href="#i-me"/></svg></button>
+    </div>
+    <div class="hello">
+      <button id="lib-bao" type="button" aria-label="Bao"></button>
+      <p id="bubble" class="bubble" aria-live="polite"></p>
+    </div>
+    <button id="continue" class="continue" type="button" hidden>
+      <span class="c-cover"></span>
+      <span class="c-text"><small>Keep reading</small><b></b><span class="c-ch"></span>
+        <span class="c-row"><span class="c-bar"><i></i></span><span class="c-pct"></span></span></span>
+      <span class="c-go"><svg class="ic" aria-hidden="true"><use href="#i-play"/></svg></span>
+    </button>
+  </header>
+  <div class="lib-body">
+    <div class="lib-search" hidden>
+      <svg class="ic" aria-hidden="true"><use href="#i-search"/></svg><input id="search" type="search" placeholder="Title or author" autocomplete="off">
+      <button id="search-x" class="plain" type="button">Cancel</button>
+    </div>
+    <div class="lib-tools">
+      <nav class="tabs" role="tablist">
+        <button class="tab active" data-tab="books" role="tab">Books</button>
+        <button class="tab" data-tab="pdf" role="tab">PDFs</button>
+        <button class="tab" data-tab="write" role="tab">Mine</button>
+      </nav>
+      <select id="sort" aria-label="Sort">
+        <option value="recent">Last read</option>
+        <option value="added">Newest</option>
+        <option value="title">Title</option>
+      </select>
+    </div>
+    <div id="grid" class="grid"></div>
+    <div id="empty" class="empty" hidden>
+      <div class="empty-bao"></div>
+      <p class="empty-title"></p>
+      <p>Add an EPUB, Word, text or PDF file from your phone. It stays on this phone and works with no internet.</p>
+    </div>
+  <button id="btn-unlock" class="unlock" type="button" hidden><span>5 free books used</span><b>Get unlimited</b></button>
+    <footer class="lib-foot"><span id="storage-info"></span><button id="btn-stats" type="button"></button></footer>
+  </div>
+  <div id="add-scrim" class="add-scrim" hidden></div>
+  <div class="add-bar">
+    <div id="add-more" class="add-more" hidden>
+      <button id="btn-upload" type="button"><svg class="ic" aria-hidden="true"><use href="#i-up"/></svg><span><b>Upload a file</b><small>EPUB, Word, PDF or text</small></span></button>
+      <button id="btn-write" type="button"><svg class="ic" aria-hidden="true"><use href="#i-notes"/></svg><span><b>Write a book</b><small>Start with a blank page</small></span></button>
+    </div>
+    <button id="btn-add" class="add" type="button" aria-expanded="false" aria-controls="add-more"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg> <span class="add-word">Add a book</span></button>
+  </div>
+  <input id="cover-input" type="file" accept="image/*" hidden>
+  <input id="file-input" type="file" multiple hidden
+         accept=".epub,.docx,.txt,.text,.md,.pdf,application/epub+zip,application/pdf,text/plain,application/vnd.openxmlformats-officedocument.wordprocessingml.document">
+  <div id="drop-hint" class="drop-hint" hidden>Drop files to add</div>
+</section>
+
+<!-- ================= TEXT READER (epub / docx / txt) ================= -->
+<section id="reader" class="view" hidden>
+  <div id="r-scroll" class="r-scroll" tabindex="0">
+    <article id="r-content" class="r-content"></article>
+  </div>
+  <div class="safe-strip top"></div><div class="safe-strip bottom"></div>
+  <div id="dim" class="dim"></div>
+  <button id="jump-back" class="jump-back" type="button" hidden>Back to where I was</button>
+  <div id="tts-bar" class="tts-bar" hidden>
+    <button class="tts-btn" data-tts="prev" aria-label="Previous paragraph"><svg class="ic" aria-hidden="true"><use href="#i-prev"/></svg></button>
+    <button class="tts-btn main" data-tts="play" id="tts-play" aria-label="Pause"><svg class="ic" aria-hidden="true"><use href="#i-pause"/></svg></button>
+    <button class="tts-btn" data-tts="next" aria-label="Next paragraph"><svg class="ic" aria-hidden="true"><use href="#i-next"/></svg></button>
+    <button class="tts-btn rate" data-tts="rate" id="tts-rate" aria-label="Speed">1×</button>
+    <button class="tts-btn" data-tts="stop" aria-label="Stop reading"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button>
+  </div>
+  <div id="note-pop" class="note-pop" hidden>
+    <div id="note-body" class="note-body r-content"></div>
+    <div class="note-actions">
+      <button class="btn small" type="button" data-note="goto">Go to note</button>
+      <button class="btn small primary" type="button" data-note="close">Close</button>
+    </div>
+  </div>
+
+  <header id="r-top" class="bar top">
+    <button class="round" data-action="close" aria-label="Back to books"><svg class="ic" aria-hidden="true"><use href="#i-back"/></svg></button>
+    <div class="bar-title" id="r-title"></div>
+    <button class="btn small r-pages" id="r-pages" type="button" data-action="pages" hidden>See the pages</button>
+  </header>
+
+  <footer id="r-bottom" class="bar bottom">
+    <div class="chapter-row"><span class="chapter-name" id="r-chapter"></span><span id="r-percent">0%</span></div>
+    <input id="r-progress" class="slider" type="range" min="0" max="1000" step="1" value="0" aria-label="Position in this chapter">
+    <div class="acts">
+      <button data-action="toc"><svg class="ic" aria-hidden="true"><use href="#i-list"/></svg>Contents</button>
+      <button data-action="listen"><svg class="ic" aria-hidden="true"><use href="#i-listen"/></svg>Listen</button>
+      <button data-action="notes" class="notes-btn"><svg class="ic" aria-hidden="true"><use href="#i-notes"/></svg>Notes<span id="notes-count" class="count" hidden></span></button>
+      <button data-action="settings"><svg class="ic" aria-hidden="true"><use href="#i-text"/></svg>Look</button>
+    </div>
+  </footer>
+
+  <div id="r-mini" class="mini-progress"></div>
+
+  <aside id="toc-panel" class="panel side" hidden>
+    <div class="panel-head"><b>Contents</b><button class="round sm" data-action="toc" aria-label="Close"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button></div>
+    <ol id="toc-list" class="toc-list"></ol>
+  </aside>
+
+  <aside id="notes-panel" class="panel side" hidden>
+    <div class="panel-head"><b>Notes</b><button class="round sm" data-action="notes" aria-label="Close"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button></div>
+    <button class="notes-who" type="button"></button>
+    <div class="chips notes-filter">
+      <button class="chip" data-filter="all">All</button>
+      <button class="chip" data-filter="hl">Highlights</button>
+      <button class="chip" data-filter="comment">Comments</button>
+      <button class="chip" data-filter="edit">Edits</button>
+      <button class="chip dot c-yellow" data-filter="yellow" aria-label="Yellow"></button>
+      <button class="chip dot c-green" data-filter="green" aria-label="Green"></button>
+      <button class="chip dot c-pink" data-filter="pink" aria-label="Pink"></button>
+      <button class="chip dot c-blue" data-filter="blue" aria-label="Blue"></button>
+    </div>
+    <ol class="notes-list"></ol>
+    <div class="notes-actions">
+      <button class="btn primary" data-nact="word">Send back as Word</button>
+      <div class="row2">
+        <button class="btn" data-nact="hl-word">Highlights as Word</button>
+        <button class="btn" data-nact="hl-copy">Copy highlights</button>
+      </div>
+    </div>
+  </aside>
+
+  <div id="sel-bar" class="sel-bar" hidden>
+    <button class="sb-dot c-yellow" data-color="yellow" aria-label="Highlight yellow"></button>
+    <button class="sb-dot c-green" data-color="green" aria-label="Highlight green"></button>
+    <button class="sb-dot c-pink" data-color="pink" aria-label="Highlight pink"></button>
+    <button class="sb-dot c-blue" data-color="blue" aria-label="Highlight blue"></button>
+    <button class="sb-btn" data-act="comment">Comment</button>
+    <button class="sb-btn" data-act="edit">Edit</button>
+  </div>
+
+  <div id="anno-pop" class="anno-pop" hidden>
+    <div class="ap-head"><b class="ap-kind"></b><span class="ap-meta"></span></div>
+    <div class="ap-quote"></div>
+    <div class="ap-body"></div>
+    <div class="ap-actions">
+      <button class="sb-dot c-yellow" data-color="yellow" aria-label="Yellow"></button>
+      <button class="sb-dot c-green" data-color="green" aria-label="Green"></button>
+      <button class="sb-dot c-pink" data-color="pink" aria-label="Pink"></button>
+      <button class="sb-dot c-blue" data-color="blue" aria-label="Blue"></button>
+      <button class="btn primary ap-quote-btn" data-act="quote"><svg class="ic" aria-hidden="true"><use href="#i-share"/></svg> Make a picture</button>
+      <button class="btn small" data-act="edit">Edit</button>
+      <button class="btn small danger" data-act="delete">Delete</button>
+      <button class="btn small" data-act="close">Close</button>
+    </div>
+  </div>
+
+  <div id="anno-edit" class="anno-edit" hidden>
+    <div class="ae-card">
+      <b class="ae-title"></b>
+      <div class="ae-quote"></div>
+      <label class="ae-repl-row" hidden>Replace with<textarea id="ae-repl" rows="3"></textarea></label>
+      <textarea id="ae-comment" rows="3"></textarea>
+      <label class="ae-name-row">Your name (shown in Word)<input id="ae-name" type="text" autocomplete="name"></label>
+      <div class="ae-actions"><button class="btn" data-act="cancel">Cancel</button><button class="btn primary" data-act="save">Save</button></div>
+    </div>
+  </div>
+
+  <aside id="settings-panel" class="panel sheet" hidden>
+    <div class="panel-head"><b>Look</b><button class="round sm" data-action="settings" aria-label="Close"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button></div>
+    <div class="themes" id="s-theme">
+      <button class="chip" data-v="light"><i style="background:#fff;color:#1f2f4a">Aa</i>Milk</button>
+      <button class="chip" data-v="sepia"><i style="background:#f6ead2;color:#43331f">Aa</i>Toast</button>
+      <button class="chip" data-v="green"><i style="background:#dff0db;color:#1f3322">Aa</i>Pandan</button>
+      <button class="chip" data-v="dark"><i style="background:#222b3a;color:#d9dfe9">Aa</i>Dusk</button>
+      <button class="chip" data-v="black"><i style="background:#000;color:#b9b9b9">Aa</i>Night</button>
+    </div>
+    <div class="set-size">
+      <button data-set="size" data-step="-1" aria-label="Smaller text"><span style="font-size:16px">ก</span></button>
+      <input id="s-size" class="slider" type="range" min="12" max="40" step="1" aria-label="Text size">
+      <button data-set="size" data-step="1" aria-label="Larger text"><span style="font-size:26px">ก</span></button>
+      <span id="s-size-val" class="set-val"></span>
+    </div>
+    <div class="fonts" id="s-font">
+      <button class="chip f-sans" data-v="sans"><i>อ่าน Aa</i>Clean</button>
+      <button class="chip f-loop" data-v="loop"><i>อ่าน Aa</i>Looped</button>
+      <button class="chip f-serif" data-v="serif"><i>อ่าน Aa</i>Bookish</button>
+      <button class="chip f-mono" data-v="mono"><i>อ่าน Aa</i>Typed</button>
+    </div>
+    <div class="set-row"><span class="set-label">Line spacing</span><input id="s-line" class="slider" type="range" min="1.2" max="2.4" step="0.1" aria-label="Line spacing"><span id="s-line-val" class="set-val"></span></div>
+    <div class="set-row"><span class="set-label">Side margins</span><input id="s-margin" class="slider" type="range" min="0" max="15" step="1" aria-label="Side margins"><span id="s-margin-val" class="set-val"></span></div>
+    <div class="set-row"><span class="set-label">Dim the page</span><input id="s-dim" class="slider" type="range" min="0" max="0.7" step="0.05" aria-label="Dim the page"><span class="set-val"></span></div>
+    <details class="more-set"><summary>More settings</summary>
+      <div class="set-row"><span class="set-label">Text edges</span><div class="chips seg" id="s-align"><button class="chip" data-v="start">Natural</button><button class="chip" data-v="justify">Straight</button></div></div>
+      <div class="set-row"><span class="set-label">First-line indent</span><div class="chips seg" id="s-indent"><button class="chip" data-v="off">Off</button><button class="chip" data-v="small">Small</button><button class="chip" data-v="large">Large</button></div></div>
+      <div class="set-row"><span class="set-label">Tap page edges to scroll</span><div class="chips seg" id="s-tap"><button class="chip" data-v="off">Off</button><button class="chip" data-v="on">On</button></div></div>
+      <div class="set-row"><span class="set-label" id="s-voice-label">Voice</span><select id="s-voice" class="voice-select" aria-label="Read-aloud voice"></select><button class="btn small" type="button" id="voice-test">Test</button></div>
+      <p class="set-hint">For a more natural voice, open iPhone Settings, Accessibility, Read &amp; Speak, Voices, <span id="s-voice-lang">Thai</span>. Download the Enhanced one, then choose it here.</p>
+    </details>
+  </aside>
+</section>
+
+<!-- ================= PDF VIEWER ================= -->
+<section id="pdfview" class="view" hidden>
+  <div id="p-scroll" class="p-scroll" tabindex="0">
+    <div id="p-pages" class="p-pages"></div>
+  </div>
+  <header class="bar top always">
+    <button class="round" data-action="close" aria-label="Back to books"><svg class="ic" aria-hidden="true"><use href="#i-back"/></svg></button>
+    <div class="bar-title" id="p-title"></div>
+    <button class="round" data-action="listen" aria-label="Listen"><svg class="ic" aria-hidden="true"><use href="#i-listen"/></svg></button>
+    <button class="round" data-action="toc" aria-label="Contents"><svg class="ic" aria-hidden="true"><use href="#i-list"/></svg></button>
+  </header>
+  <button class="p-text" type="button" data-action="text"><svg class="ic" aria-hidden="true"><use href="#i-text"/></svg> Read as text</button>
+  <aside id="p-toc" class="panel side" hidden>
+    <div class="panel-head"><b>Contents</b><button class="round sm" data-action="toc" aria-label="Close"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button></div>
+    <ol id="p-toc-list" class="toc-list"></ol>
+  </aside>
+  <div class="zoom"><button data-action="zoom-out" aria-label="Zoom out"><svg class="ic" aria-hidden="true"><use href="#i-minus"/></svg></button><button data-action="zoom-fit" id="p-zoom" aria-label="Fit width">100%</button><button data-action="zoom-in" aria-label="Zoom in"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg></button></div>
+  <div class="p-pageno" id="p-pageno"></div>
+</section>
+
+<!-- ================= FINISHED SHELF ================= -->
+<section id="shelf" class="view" hidden>
+  <header class="s-top"><button class="round" data-sact="back" aria-label="Back to books"><svg class="ic" aria-hidden="true"><use href="#i-back"/></svg></button></header>
+  <div class="s-body">
+    <div class="s-hero"><div class="s-bao"></div><p class="s-num"></p><p class="s-word"></p><p class="s-more"></p></div>
+    <div id="s-list"></div>
+  </div>
+</section>
+
+<!-- ================= WRITING ================= -->
+<section id="write" class="view" hidden>
+  <header class="w-top">
+    <button class="round" data-wact="back" aria-label="Back"><svg class="ic" aria-hidden="true"><use href="#i-back"/></svg></button>
+    <span id="w-state" class="w-state" aria-live="polite"></span>
+    <div id="w-tools" class="w-tools">
+      <button type="button" data-w="undo" aria-label="Undo"><svg class="ic" aria-hidden="true"><use href="#i-undo"/></svg></button>
+      <button type="button" data-w="bold" aria-label="Bold"><b>B</b></button>
+      <button type="button" data-w="italic" aria-label="Italic"><i>I</i></button>
+      <button type="button" data-w="break" aria-label="Scene break">* * *</button>
+    </div>
+    <button class="btn w-export" data-wact="export">Export</button>
+  </header>
+  <div id="w-home" class="w-home">
+    <div class="w-book">
+      <button id="w-cover-btn" class="w-cover-btn" type="button" data-wact="cover"><span id="w-cover"></span><small>Change cover</small></button>
+      <div class="w-names">
+        <input id="w-title" type="text" placeholder="Book title" aria-label="Book title" autocomplete="off" enterkeyhint="done">
+        <input id="w-author" type="text" placeholder="Author" aria-label="Author" autocomplete="off" enterkeyhint="done">
+        <p id="w-total"></p>
+      </div>
+    </div>
+    <div id="w-hint" class="w-hint" hidden><div class="w-hint-bao"></div><p>Start with the first chapter. Everything saves by itself.</p></div>
+    <ol id="w-list" class="w-list"></ol>
+    <button class="btn primary w-add" type="button" data-wact="add"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg> Add a chapter</button>
+    <div id="w-after" class="w-after"><button class="btn" type="button" data-wact="read">Read it like a book</button><button class="btn" type="button" data-wact="finish">I finished my book!</button></div>
+  </div>
+  <div id="w-page" class="w-page">
+    <input id="w-ch" type="text" aria-label="Chapter title" autocomplete="off" enterkeyhint="next">
+    <div id="w-text" class="w-text r-content" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Chapter text" data-hint="Once upon a time…"></div>
+    <div class="w-foot"><span id="w-count"></span><button id="w-next" class="btn" type="button" data-wact="next"></button></div>
+  </div>
+</section>
+
+<div id="toast" class="toast" hidden></div>
+<div id="share-ready" class="share-ready" hidden><button class="btn primary" type="button">Share <span></span></button><button class="btn" type="button" data-x aria-label="Close"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button></div>
+<div id="busy" class="busy" hidden><div class="busy-bao"></div><span id="busy-text">Opening…</span><button id="busy-stop" class="btn" type="button" hidden>Stop</button></div>
+
+<script src="vendor/jszip.min.js"></script>
+<script type="module" src="app.js"></script>
+</body>
+</html>
