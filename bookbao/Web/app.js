@@ -66,7 +66,7 @@ async function refreshLibrary() {
   $('#btn-unlock').hidden = !askToPay();
   const me = $('#btn-account'); me.hidden = !canSignIn(); me.classList.toggle('on', signedIn()); me.setAttribute('aria-label', signedIn() ? 'Your account' : 'Sign in to keep your place');
   $('#btn-stats').textContent = `Help improve Bookbao: ${statsOn() ? 'on' : 'off'}`;
-  $('#storage-info').textContent = items.length ? `${items.length} file${items.length === 1 ? '' : 's'}, ${fmtSize(total)}. ${signedIn() ? 'The files are only on this phone.' : 'Kept only on this phone.'} Bookbao ${APP_VERSION}` : `Bookbao ${APP_VERSION}`;
+  $('#storage-info').textContent = items.length ? `${items.length} file${items.length === 1 ? '' : 's'}, ${fmtSize(total)}. ${signedIn() ? 'Uploaded files are only on this phone.' : 'Kept only on this phone.'} Bookbao ${APP_VERSION}` : `Bookbao ${APP_VERSION}`;
 }
 
 const pctOf = m => (m.finished ? 100 : Math.round((m.progress || 0) * 100));
